@@ -1,0 +1,3333 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProWMS — Warehouse Management System</title>
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- SheetJS for Excel/CSV Import & Template Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --primary-light: #eff6ff;
+      --success: #10b981;
+      --success-light: #ecfdf5;
+      --warning: #f59e0b;
+      --warning-light: #fffbeb;
+      --danger: #ef4444;
+      --danger-light: #fef2f2;
+      --slate-50: #f8fafc;
+      --slate-100: #f1f5f9;
+      --slate-200: #e2e8f0;
+      --slate-300: #cbd5e1;
+      --slate-400: #94a3b8;
+      --slate-500: #64748b;
+      --slate-600: #475569;
+      --slate-700: #334155;
+      --slate-800: #1e293b;
+      --slate-900: #0f172a;
+      --radius: 10px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background-color: var(--slate-100);
+      color: var(--slate-800);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    /* Top Header */
+    .topbar {
+      background: linear-gradient(135deg, var(--slate-900) 0%, #172554 100%);
+      color: #fff;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: var(--shadow-md);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      background: var(--primary);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35);
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: #93c5fd;
+      display: block;
+      margin-top: -2px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+
+    /* ===== Pager ===== */
+    .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 4px 2px; font-size: 13px; color: #475569; }
+    .pager:empty { display: none; }
+    .pager .pg-ctrl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pager button { min-width: 34px; height: 32px; padding: 0 10px; border: 1px solid #cbd5e1; background: #fff; border-radius: 7px; cursor: pointer; font-size: 13px; color: #334155; }
+    .pager button:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+    .pager button:disabled { opacity: 0.45; cursor: default; }
+    .pager button.cur { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+    .pager select { height: 32px; border: 1px solid #cbd5e1; border-radius: 7px; padding: 0 6px; background: #fff; font-size: 13px; }
+
+    /* ===== Login / Logout ===== */
+    .login-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #0f172a 0%, #172554 100%); padding: 16px; }
+    .login-overlay.hidden { display: none; }
+    .login-card { width: 100%; max-width: 380px; background: #fff; border-radius: 16px; padding: 28px 26px 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.35); }
+    .login-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .login-brand .lg { width: 42px; height: 42px; border-radius: 10px; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 20px; }
+    .login-brand .t { font-size: 20px; font-weight: 800; color: var(--slate-900); line-height: 1.1; }
+    .login-brand .s { font-size: 12px; color: #64748b; }
+    .login-card label { display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin: 12px 0 5px; }
+    .login-card .inp { position: relative; }
+    .login-card .inp i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 13px; }
+    .login-card input { width: 100%; padding: 10px 12px 10px 34px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    .login-card input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.15); }
+    .login-card .login-btn { width: 100%; margin-top: 18px; padding: 11px; border: 0; border-radius: 8px; background: var(--primary); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .login-card .login-btn:hover { background: var(--primary-dark); }
+    .login-card .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #64748b; cursor: pointer; padding: 6px 8px; font-size: 14px; }
+    .login-card .pw-toggle:hover { color: var(--primary); }
+    .login-card .inp .pw-toggle i { position: static; transform: none; color: inherit; font-size: inherit; }
+    .login-err { color: #dc2626; font-size: 12.5px; min-height: 18px; margin-top: 10px; }
+    .user-chip, .logout-btn { width: 34px; height: 34px; justify-content: center; padding: 0 !important; font-size: 15px !important; }
+    .user-chip { display: inline-flex; align-items: center; gap: 7px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #e2e8f0; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+    .logout-btn { display: inline-flex; align-items: center; gap: 6px; background: rgba(239,68,68,0.16); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .logout-btn:hover { background: rgba(239,68,68,0.3); color: #fff; }
+
+    .status-pill {
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(1.25); }
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1440px;
+      margin: 20px auto;
+      padding: 0 20px 40px;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: #fff;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--slate-200);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--slate-500);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--slate-900);
+      margin-top: 2px;
+    }
+
+    .kpi-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+    }
+
+    /* Navigation Tabs */
+    .tabs-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      margin-bottom: 16px;
+      scrollbar-width: thin;
+    }
+
+    .tab-btn {
+      background: #fff;
+      border: 1px solid var(--slate-200);
+      color: var(--slate-600);
+      padding: 11px 16px;
+      border-radius: var(--radius);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .tab-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-light);
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+    }
+
+    .tab-badge {
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.08);
+      font-weight: 700;
+    }
+
+    .tab-btn.active .tab-badge {
+      background: rgba(255, 255, 255, 0.24);
+      color: #fff;
+    }
+
+    /* Workspace Card */
+    .panel {
+      background: #fff;
+      border-radius: 12px;
+      border: 1px solid var(--slate-200);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--slate-200);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: var(--slate-50);
+    }
+
+    .panel-title-group h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--slate-900);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .panel-title-group p {
+      font-size: 13px;
+      color: var(--slate-500);
+      margin-top: 3px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Search Input */
+    .search-box {
+      position: relative;
+      min-width: 260px;
+    }
+
+    .search-box i {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--slate-400);
+      font-size: 14px;
+      pointer-events: none;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 9px 34px 9px 36px;
+      border: 1px solid var(--slate-300);
+      border-radius: 8px;
+      font-size: 13.5px;
+      background: #fff;
+      color: var(--slate-800);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .search-box input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    .clear-search {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--slate-400);
+      cursor: pointer;
+      padding: 4px;
+      display: none;
+    }
+
+    .clear-search.visible {
+      display: block;
+    }
+
+    .clear-search:hover {
+      color: var(--slate-700);
+    }
+
+    /* Buttons */
+    .btn {
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+    }
+
+    .btn-success:hover {
+      background: #059669;
+    }
+
+    .btn-outline {
+      background: #fff;
+      border-color: var(--slate-300);
+      color: var(--slate-700);
+    }
+
+    .btn-outline:hover {
+      background: var(--slate-100);
+      border-color: var(--slate-400);
+    }
+
+    .btn-danger-ghost {
+      background: transparent;
+      color: var(--danger);
+      padding: 6px 9px;
+    }
+
+    .btn-danger-ghost:hover {
+      background: var(--danger-light);
+    }
+
+    .btn-edit-ghost {
+      background: transparent;
+      color: var(--primary);
+      padding: 6px 9px;
+    }
+
+    .btn-edit-ghost:hover {
+      background: var(--primary-light);
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    /* Template Banner */
+    .template-hint {
+      margin: 14px 22px 0;
+      padding: 10px 14px;
+      background: var(--primary-light);
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: #1e40af;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .template-cols code {
+      background: #dbeafe;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 12px;
+      color: #1e3a8a;
+      margin: 0 2px;
+    }
+
+    /* Table */
+    .table-wrap {
+      padding: 16px 22px 22px;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    thead th {
+      background: var(--slate-100);
+      color: var(--slate-700);
+      font-weight: 700;
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 2px solid var(--slate-200);
+      white-space: nowrap;
+      font-size: 12.5px;
+      letter-spacing: 0.2px;
+    }
+
+    tbody tr {
+      border-bottom: 1px solid var(--slate-200);
+      transition: background 0.12s ease;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    tbody td {
+      padding: 10px 12px;
+      color: var(--slate-700);
+      vertical-align: middle;
+    }
+
+    .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    th.num {
+      text-align: right;
+    }
+
+    .code-badge {
+      font-family: Consolas, Monaco, monospace;
+      background: var(--slate-100);
+      border: 1px solid var(--slate-200);
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-weight: 700;
+      color: var(--slate-900);
+      font-size: 12.5px;
+      white-space: nowrap;
+    }
+
+    .loc-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .remain-pos {
+      color: #047857;
+      background: var(--success-light);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 700;
+    }
+
+    .remain-neg {
+      color: #b91c1c;
+      background: var(--danger-light);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 700;
+    }
+
+    .remain-zero {
+      color: var(--slate-600);
+      background: var(--slate-100);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 700;
+    }
+
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .status-pending {
+      background: var(--warning-light);
+      color: #b45309;
+      border: 1px solid #fde68a;
+    }
+
+    .status-done {
+      background: var(--success-light);
+      color: #047857;
+      border: 1px solid #a7f3d0;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 44px 16px;
+      color: var(--slate-400);
+    }
+
+    .empty-state i {
+      font-size: 36px;
+      margin-bottom: 10px;
+      display: block;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(2px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: #fff;
+      width: 100%;
+      max-width: 540px;
+      border-radius: 12px;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      animation: modalIn 0.16s ease-out;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: translateY(-10px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .modal-header {
+      padding: 15px 20px;
+      background: var(--slate-50);
+      border-bottom: 1px solid var(--slate-200);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-header h3 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--slate-900);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 18px;
+      color: var(--slate-400);
+      cursor: pointer;
+    }
+
+    .modal-close:hover {
+      color: var(--slate-800);
+    }
+
+    .modal-body {
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .form-group.full {
+      grid-column: 1 / -1;
+    }
+
+    .form-group label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--slate-700);
+    }
+
+    .form-group input,
+    .form-group select {
+      padding: 9px 11px;
+      border: 1px solid var(--slate-300);
+      border-radius: 7px;
+      font-size: 13.5px;
+      color: var(--slate-800);
+      background: #fff;
+    }
+
+    .form-group input:focus,
+    .form-group select:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    .form-group input[readonly] {
+      background: var(--slate-100);
+      color: var(--slate-600);
+      cursor: not-allowed;
+    }
+
+    .modal-footer {
+      padding: 13px 20px;
+      background: var(--slate-50);
+      border-top: 1px solid var(--slate-200);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    /* Toast */
+    .toast-container {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toast {
+      background: var(--slate-900);
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border-left: 4px solid var(--primary);
+    }
+
+    .toast.success { border-left-color: var(--success); }
+    .toast.warning { border-left-color: var(--warning); }
+    .toast.error { border-left-color: var(--danger); }
+
+    @media (max-width: 640px) {
+      .modal-body { grid-template-columns: 1fr; }
+      .search-box { min-width: 100%; }
+      .topbar { padding: 0 14px; }
+    }
+
+    /* ===== Outbound Orders ===== */
+    .modal.wide { max-width: 1100px; }
+    .order-body { padding: 18px 20px; max-height: 68vh; overflow: auto; }
+    .order-head { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+    .ord-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .ord-table th { background: var(--slate-100); padding: 9px 8px; text-align: left; font-size: 12.5px; border-bottom: 2px solid var(--slate-200); white-space: nowrap; }
+    .ord-table td { padding: 6px 6px; border-bottom: 1px solid var(--slate-200); vertical-align: middle; }
+    .ord-table input { width: 100%; min-width: 90px; padding: 7px 8px; border: 1px solid var(--slate-300); border-radius: 6px; font-size: 13px; background: #fff; color: var(--slate-800); }
+    .ord-table input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.14); }
+    .ord-table input.qty { min-width: 80px; text-align: right; }
+    .date-group-row { cursor: pointer; user-select: none; }
+    .date-group-row:hover td { background: var(--slate-200); }
+    .date-group-row .dg-chev { width: 14px; margin-right: 6px; transition: transform .15s; }
+    .date-group-row td { background: var(--slate-100); color: var(--slate-800); font-weight: 700; font-size: 13px; padding: 9px 12px !important; border-bottom: 1px solid var(--slate-200); }
+    .date-group-row td .dg-meta { font-weight: 500; color: var(--slate-500, #64748b); margin-left: 10px; font-size: 12px; }
+    .ord-detail-row td { background: var(--slate-50); padding: 10px 14px; }
+    .ord-detail-row table { font-size: 12.5px; }
+    .ord-detail-row th, .ord-detail-row td { padding: 6px 8px !important; }
+    @media (max-width: 640px) { .order-head { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+  <!-- Login -->
+  <div class="login-overlay" id="loginOverlay">
+    <form class="login-card" onsubmit="return doLogin(event)" autocomplete="on">
+      <div class="login-brand">
+        <div class="lg"><i class="fa-solid fa-boxes-stacked"></i></div>
+        <div><div class="t">ProWMS</div><div class="s">Đăng nhập để tiếp tục</div></div>
+      </div>
+      <label for="loginUser">Tài khoản</label>
+      <div class="inp"><i class="fa-solid fa-user"></i><input type="text" id="loginUser" autocomplete="username" autocapitalize="none" required /></div>
+      <label for="loginPass">Mật khẩu</label>
+      <div class="inp"><i class="fa-solid fa-lock"></i><input type="password" id="loginPass" autocomplete="current-password" required style="padding-right:40px" /><button type="button" class="pw-toggle" id="pwToggle" onclick="togglePassword()" title="Hiện/ẩn mật khẩu" tabindex="-1"><i class="fa-solid fa-eye"></i></button></div>
+      <div class="login-err" id="loginErr"></div>
+      <button type="submit" class="login-btn"><i class="fa-solid fa-right-to-bracket"></i> Đăng nhập</button>
+    </form>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo"><i class="fa-solid fa-boxes-stacked"></i></div>
+      <div>
+        <span class="brand-title">ProWMS</span>
+        <span class="brand-sub" style="display:none">Warehouse Management System • 6 Core Modules (IndexedDB)</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="status-pill" style="display:none"><span class="status-dot"></span> IndexedDB Active</div>
+      <div class="user-chip" id="userChip" style="display:none"><i class="fa-solid fa-circle-user"></i> <span id="userNameLabel" style="display:none"></span></div>
+      <button type="button" class="logout-btn" id="logoutBtn" style="display:none" onclick="doLogout()" title="Đăng xuất" aria-label="Đăng xuất"><i class="fa-solid fa-right-from-bracket"></i></button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Summary -->
+    <section class="kpi-grid" id="kpiGrid" style="display:none"></section>
+
+    <!-- 6 Module Tabs -->
+    <nav class="tabs-bar" role="tablist">
+      <button class="tab-btn active" data-tab="master" onclick="switchTab('master')">
+        <i class="fa-solid fa-database"></i> Tag 1: Master data
+        <span class="tab-badge" id="badge-master">0</span>
+      </button>
+      <button class="tab-btn" data-tab="inventory" onclick="switchTab('inventory')">
+        <i class="fa-solid fa-warehouse"></i> Tag 2: Inventory
+        <span class="tab-badge" id="badge-inventory">0</span>
+      </button>
+      <button class="tab-btn" data-tab="outbound" onclick="switchTab('outbound')">
+        <i class="fa-solid fa-truck-ramp-box"></i> Tag 3: Outbound
+        <span class="tab-badge" id="badge-outbound">0</span>
+      </button>
+      <button class="tab-btn" data-tab="inbound" onclick="switchTab('inbound')">
+        <i class="fa-solid fa-dolly"></i> Tag 4: Inbound
+        <span class="tab-badge" id="badge-inbound">0</span>
+      </button>
+      <button class="tab-btn" data-tab="transfer" onclick="switchTab('transfer')">
+        <i class="fa-solid fa-arrow-right-arrow-left"></i> Tag 5: Transfer
+        <span class="tab-badge" id="badge-transfer">0</span>
+      </button>
+      <button class="tab-btn" data-tab="putaway" onclick="switchTab('putaway')">
+        <i class="fa-solid fa-pallet"></i> Tag 6: Putaway
+        <span class="tab-badge" id="badge-putaway">0</span>
+      </button>
+    </nav>
+
+    <!-- Active Tab Panel -->
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <h2 id="panelTitle"><i class="fa-solid fa-database"></i> Tag 1: Master data</h2>
+          <p id="panelDesc" style="display:none">Danh mục vật tư chuẩn và hỗ trợ Import theo mẫu.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-box">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="searchInput" placeholder="Gõ tìm kiếm tất cả các cột..." oninput="handleSearch(this.value)" />
+            <button class="clear-search" id="clearSearchBtn" onclick="clearSearch()" title="Xóa tìm kiếm">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <span id="importControls"></span>
+          <span id="outboundControls"></span>
+
+          <button class="btn btn-outline" onclick="exportToExcel()" title="Xuất dữ liệu tab hiện tại ra Excel">
+            <i class="fa-solid fa-file-excel"></i> Xuất Excel
+          </button>
+
+          <button class="btn btn-success" id="returnBtn" onclick="openReturn()" style="display:none"><i class="fa-solid fa-rotate-left"></i> Trả hàng</button>
+          <button class="btn btn-success" id="bulkTransferBtn" onclick="openBulkTransfer()" style="display:none"><i class="fa-solid fa-layer-group"></i> Transfer nhiều mã</button>
+
+          <button class="btn btn-primary" id="addRowBtn" onclick="openAddModal()">
+            <i class="fa-solid fa-plus"></i> Thêm dòng
+          </button>
+        </div>
+      </div>
+
+      <div id="templateBanner"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="pager"></div>
+    </section>
+  </main>
+
+  <!-- Hidden File Input for Excel/CSV Import -->
+  <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFileImport(event)" />
+
+  <!-- Modal Add / Edit -->
+  <div class="modal-backdrop" id="formModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle"><i class="fa-solid fa-pen-to-square"></i> Thêm bản ghi</h3>
+        <button class="modal-close" onclick="closeModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="dynamicForm" onsubmit="submitForm(event)">
+        <div class="modal-body" id="modalFields"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu dữ liệu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Create Outbound Order -->
+  <div class="modal-backdrop" id="orderModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-file-circle-plus"></i> Tạo đơn hàng xuất</h3>
+        <button class="modal-close" onclick="closeOrderModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="order-body">
+        <div class="order-head">
+          <div class="form-group">
+            <label>Mã đơn xuất (tự động, không trùng)</label>
+            <input type="text" id="orderCode" readonly />
+            <label style="margin-top:8px">Số DO</label>
+            <input type="text" id="orderDO" placeholder="Nhập số DO" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label>Ngày giờ xuất *</label>
+            <input type="datetime-local" id="orderDateTime" />
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="ord-table">
+            <thead>
+              <tr>
+                <th style="width:40px">#</th>
+                <th>Material</th>
+                <th>Material Description(EN)</th>
+                <th>Basic Mat.</th>
+                <th>Location (tự động)</th>
+                <th>Qty (Pick)</th>
+                <th>Remark</th>
+                <th style="width:50px"></th>
+              </tr>
+            </thead>
+            <tbody id="orderLinesBody"></tbody>
+          </table>
+        </div>
+        <datalist id="orderMaterialList"></datalist>
+        <button type="button" class="btn btn-outline btn-sm" style="margin-top:12px" onclick="addOrderLine()">
+          <i class="fa-solid fa-plus"></i> Thêm dòng hàng
+        </button>
+        <button type="button" class="btn btn-success btn-sm" style="margin-top:12px;margin-left:8px" onclick="triggerOrderImport()">
+          <i class="fa-solid fa-file-import"></i> Import Data
+        </button>
+        <input type="file" id="orderFileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleOrderImport(event)" />
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeOrderModal()">Hủy</button>
+        <button type="button" class="btn btn-primary" onclick="saveOutboundOrder()"><i class="fa-solid fa-floppy-disk"></i> Lưu đơn xuất</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Outbound Order List -->
+  <div class="modal-backdrop" id="orderListModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-list-check"></i> Danh sách đơn hàng xuất</h3>
+        <button class="modal-close" onclick="closeOrderListModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="order-body" id="orderListBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    const DB_NAME = 'ProWMS_DB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'wms_state';
+    const STATE_KEY = 'pro_wms_data_v1';
+
+    const DEFAULT_DATA = {
+      master: [],
+      inventory: [],
+      outbound: [],
+      inbound: [],
+      transfer: [],
+      putaway: [],
+      outboundOrders: []
+    };
+
+    let dbInstance = null;
+    let state = structuredClone(DEFAULT_DATA);
+    let currentTab = 'master';
+    let searchQuery = '';
+    let editingId = null;
+    let importTargetTab = null;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (dbInstance) return resolve(dbInstance);
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+        request.onupgradeneeded = (event) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: 'key' });
+          }
+        };
+
+        request.onsuccess = (event) => {
+          dbInstance = event.target.result;
+          resolve(dbInstance);
+        };
+
+        request.onerror = (event) => {
+          reject(event.target.error);
+        };
+      });
+    }
+
+    function idbGetState() {
+      return new Promise(async (resolve) => {
+        try {
+          const db = await openDB();
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.get(STATE_KEY);
+
+          req.onsuccess = () => {
+            const record = req.result;
+            if (!record || !record.data) {
+              resolve(structuredClone(DEFAULT_DATA));
+            } else {
+              resolve({ ...structuredClone(DEFAULT_DATA), ...record.data });
+            }
+          };
+
+          req.onerror = () => {
+            resolve(structuredClone(DEFAULT_DATA));
+          };
+        } catch {
+          resolve(structuredClone(DEFAULT_DATA));
+        }
+      });
+    }
+
+    function idbPutState(dataObj) {
+      return new Promise(async (resolve, reject) => {
+        try {
+          const db = await openDB();
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.put({ key: STATE_KEY, data: dataObj });
+
+          req.onsuccess = () => resolve();
+          req.onerror = (e) => reject(e.target.error);
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    async function saveState() {
+      try {
+        await idbPutState(state);
+      } catch (err) {
+        console.error('Lỗi lưu IndexedDB:', err);
+        showToast('Lỗi lưu dữ liệu vào IndexedDB!', 'error');
+      }
+      renderBadgesAndKPI();
+    }
+
+    async function resetDemoData() {
+      state = structuredClone(DEFAULT_DATA);
+      await saveState();
+      renderCurrentTab();
+      showToast('Đã khôi phục dữ liệu mẫu WMS!', 'success');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      const icon = type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info';
+      el.innerHTML = `<i class="fa-solid ${icon}"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        el.style.transition = 'all 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3000);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /* Lookup Master Data by Material */
+    function findMaster(material) {
+      const code = String(material || '').trim().toUpperCase();
+      return state.master.find(m => String(m.material).trim().toUpperCase() === code) || null;
+    }
+
+    /* Get Inventory Qty ( Sys ) for a Material (and optional Location) */
+    function getInventorySysQty(material, location = '') {
+      const matCode = String(material || '').trim().toUpperCase();
+      const locCode = String(location || '').trim().toUpperCase();
+
+      if (locCode) {
+        const exact = state.inventory.find(
+          inv => String(inv.material).trim().toUpperCase() === matCode &&
+                 String(inv.location).trim().toUpperCase() === locCode
+        );
+        if (exact) return Number(exact.qtySys) || 0;
+      }
+
+      // Fallback: sum qtySys across inventory for this material
+      return state.inventory
+        .filter(inv => String(inv.material).trim().toUpperCase() === matCode)
+        .reduce((sum, inv) => sum + (Number(inv.qtySys) || 0), 0);
+    }
+
+    /* Total Picked Qty for a Material (and optional Location) */
+    function getPickedQty(material, location = '') {
+      const matCode = String(material || '').trim().toUpperCase();
+      const locCode = String(location || '').trim().toUpperCase();
+
+      if (locCode) {
+        const exactPick = state.outbound
+          .filter(o => String(o.material).trim().toUpperCase() === matCode &&
+                       String(o.location).trim().toUpperCase() === locCode)
+          .reduce((sum, o) => sum + (Number(o.qtyPick) || 0), 0);
+        if (exactPick > 0) return exactPick;
+        const locExists = state.inventory.some(
+          inv => String(inv.material).trim().toUpperCase() === matCode &&
+                 String(inv.location).trim().toUpperCase() === locCode
+        );
+        if (locExists) return 0;
+      }
+
+      return state.outbound
+        .filter(o => String(o.material).trim().toUpperCase() === matCode)
+        .reduce((sum, o) => sum + (Number(o.qtyPick) || 0), 0);
+    }
+
+    /* ===== Phân trang (chỉ đổi cách hiển thị, không đổi dữ liệu) ===== */
+    let currentPage = 1;
+    let pageSize = 100;
+    let pageOffset = 0;
+
+    function paginate(rows) {
+      const total = rows.length;
+      const pages = Math.max(1, Math.ceil(total / pageSize));
+      if (currentPage > pages) currentPage = pages;
+      if (currentPage < 1) currentPage = 1;
+      pageOffset = (currentPage - 1) * pageSize;
+      renderPager(total, pages);
+      return rows.slice(pageOffset, pageOffset + pageSize);
+    }
+
+    function renderPager(total, pages) {
+      const el = document.getElementById('pager');
+      const from = total ? pageOffset + 1 : 0;
+      const to = Math.min(pageOffset + pageSize, total);
+      const nums = [];
+      const add = n => { if (n >= 1 && n <= pages && !nums.includes(n)) nums.push(n); };
+      add(1); add(currentPage - 1); add(currentPage); add(currentPage + 1); add(pages);
+      nums.sort((a, b) => a - b);
+      let btns = '';
+      let prev = 0;
+      nums.forEach(n => {
+        if (n - prev > 1) btns += '<span>…</span>';
+        btns += `<button type="button" class="${n === currentPage ? 'cur' : ''}" onclick="goPage(${n})">${n}</button>`;
+        prev = n;
+      });
+      el.innerHTML = `
+        <div>Hiển thị <b>${from.toLocaleString()}–${to.toLocaleString()}</b> / <b>${total.toLocaleString()}</b> dòng</div>
+        <div class="pg-ctrl">
+          <select onchange="setPageSize(this.value)" title="Số dòng mỗi trang">
+            ${[50, 100, 200, 500].map(n => `<option value="${n}" ${n === pageSize ? 'selected' : ''}>${n} dòng/trang</option>`).join('')}
+          </select>
+          <button type="button" onclick="goPage(${currentPage - 1})" ${currentPage <= 1 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i></button>
+          ${btns}
+          <button type="button" onclick="goPage(${currentPage + 1})" ${currentPage >= pages ? 'disabled' : ''}><i class="fa-solid fa-chevron-right"></i></button>
+        </div>`;
+    }
+
+    function goPage(p) {
+      currentPage = p;
+      renderTableOnly();
+      const w = document.querySelector('.table-wrap');
+      if (w) w.scrollTop = 0;
+    }
+
+    function setPageSize(v) {
+      pageSize = Number(v) || 100;
+      currentPage = 1;
+      renderTableOnly();
+    }
+
+    /* Chỉ mục tổng xuất theo Material / Location — kết quả giống getPickedQty nhưng tính 1 lần thay vì quét lại cho từng dòng */
+    function buildPickIndex() {
+      const byMat = new Map(), byMatLoc = new Map(), invLoc = new Set();
+      state.outbound.forEach(o => {
+        const m = normKey(o.material), q = Number(o.qtyPick) || 0;
+        byMat.set(m, (byMat.get(m) || 0) + q);
+        const k = m + '\u0001' + normKey(o.location);
+        byMatLoc.set(k, (byMatLoc.get(k) || 0) + q);
+      });
+      state.inventory.forEach(inv => invLoc.add(normKey(inv.material) + '\u0001' + normKey(inv.location)));
+      return { byMat, byMatLoc, invLoc };
+    }
+
+    function pickedFast(ix, material, location = '') {
+      const m = normKey(material), l = normKey(location);
+      if (l) {
+        const k = m + '\u0001' + l;
+        const exact = ix.byMatLoc.get(k) || 0;
+        if (exact > 0) return exact;
+        if (ix.invLoc.has(k)) return 0;
+      }
+      return ix.byMat.get(m) || 0;
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      currentPage = 1;
+      editingId = null;
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      renderCurrentTab();
+    }
+
+    function handleSearch(val) {
+      searchQuery = val.trim().toLowerCase();
+      currentPage = 1;
+      document.getElementById('clearSearchBtn').classList.toggle('visible', searchQuery.length > 0);
+      clearTimeout(handleSearch._t);
+      handleSearch._t = setTimeout(renderTableOnly, 180);
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('searchInput');
+      input.value = '';
+      searchQuery = '';
+      currentPage = 1;
+      clearTimeout(handleSearch._t);
+      document.getElementById('clearSearchBtn').classList.remove('visible');
+      renderTableOnly();
+      input.focus();
+    }
+
+    function matchesSearch(rowValues) {
+      if (!searchQuery) return true;
+      return rowValues.some(v => String(v ?? '').toLowerCase().includes(searchQuery));
+    }
+
+    /* Dòng Inventory đã xuất hết (Remain (sys) = 0) sẽ tự ẩn khỏi tab Inventory */
+    function isInventoryDepleted(r, ix) {
+      const picked = ix ? pickedFast(ix, r.material, r.location) : getPickedQty(r.material, r.location);
+      return (Number(r.qtySys) || 0) - picked === 0;
+    }
+
+    function renderBadgesAndKPI() {
+      document.getElementById('badge-master').textContent = state.master.length;
+      document.getElementById('badge-inventory').textContent = (() => { const ix = buildPickIndex(); return state.inventory.filter(r => !isInventoryDepleted(r, ix)).length; })();
+      document.getElementById('badge-outbound').textContent = state.outbound.length;
+      document.getElementById('badge-inbound').textContent = state.inbound.length;
+      document.getElementById('badge-transfer').textContent = state.transfer.length;
+      document.getElementById('badge-putaway').textContent = state.putaway.length;
+
+      const totalSys = state.inventory.reduce((s, r) => s + (Number(r.qtySys) || 0), 0);
+      const totalAct = state.inventory.reduce((s, r) => s + (Number(r.qtyAct) || 0), 0);
+      const totalPick = state.outbound.reduce((s, r) => s + (Number(r.qtyPick) || 0), 0);
+      const pendingPutaway = state.putaway.filter(p => p.status !== 'Done').length;
+
+      document.getElementById('kpiGrid').innerHTML = `
+        <div class="kpi-card">
+          <div>
+            <div class="kpi-label">Master Materials</div>
+            <div class="kpi-value">${state.master.length}</div>
+          </div>
+          <div class="kpi-icon" style="background:#eff6ff;color:#2563eb"><i class="fa-solid fa-database"></i></div>
+        </div>
+        <div class="kpi-card">
+          <div>
+            <div class="kpi-label">Total Qty (Sys)</div>
+            <div class="kpi-value">${totalSys.toLocaleString()}</div>
+          </div>
+          <div class="kpi-icon" style="background:#ecfdf5;color:#10b981"><i class="fa-solid fa-cubes"></i></div>
+        </div>
+        <div class="kpi-card">
+          <div>
+            <div class="kpi-label">Total Qty (Act)</div>
+            <div class="kpi-value">${totalAct.toLocaleString()}</div>
+          </div>
+          <div class="kpi-icon" style="background:#f0fdf4;color:#16a34a"><i class="fa-solid fa-clipboard-check"></i></div>
+        </div>
+        <div class="kpi-card">
+          <div>
+            <div class="kpi-label">Outbound Picked</div>
+            <div class="kpi-value">${totalPick.toLocaleString()}</div>
+          </div>
+          <div class="kpi-icon" style="background:#fef2f2;color:#ef4444"><i class="fa-solid fa-truck-fast"></i></div>
+        </div>
+        <div class="kpi-card">
+          <div>
+            <div class="kpi-label">Putaway Pending</div>
+            <div class="kpi-value">${pendingPutaway}</div>
+          </div>
+          <div class="kpi-icon" style="background:#fffbeb;color:#f59e0b"><i class="fa-solid fa-pallet"></i></div>
+        </div>
+      `;
+    }
+
+    const TAB_META = {
+      master: {
+        title: 'Tag 1: Master data',
+        icon: 'fa-database',
+        desc: 'Danh mục vật tư chuẩn — hỗ trợ Import dữ liệu theo mẫu 3 cột.',
+        importable: true,
+        templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.']
+      },
+      inventory: {
+        title: 'Tag 2: Inventory',
+        icon: 'fa-warehouse',
+        desc: 'Theo dõi tồn kho hệ thống & thực tế, tự động tính Remain (sys) và Remain (Act) sau Outbound.',
+        importable: true,
+        templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty ( Sys )', 'Qty ( Act)', 'Remark']
+      },
+      outbound: {
+        title: 'Tag 3: Outbound',
+        icon: 'fa-truck-ramp-box',
+        desc: 'Qty ( Sys ) tự động lấy từ Inventory; hỗ trợ Import theo mẫu 5 cột.',
+        importable: true,
+        templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty (Pick)']
+      },
+      inbound: {
+        title: 'Tag 4: Inbound',
+        icon: 'fa-dolly',
+        desc: 'Tiếp nhận hàng nhập kho theo vị trí, số lượng và ghi chú — hỗ trợ Import theo mẫu 6 cột.',
+        importable: true,
+        templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Remark']
+      },
+      transfer: {
+        title: 'Tag 5: Transfer',
+        icon: 'fa-arrow-right-arrow-left',
+        desc: 'Điều chuyển vị trí hàng hóa từ Location from sang Location to.',
+        importable: false
+      },
+      putaway: {
+        title: 'Tag 6: Putaway',
+        icon: 'fa-pallet',
+        desc: 'Cất hàng hóa vào vị trí lưu trữ (Location) trên kệ.',
+        importable: false
+      }
+    };
+
+    function renderCurrentTab() {
+      const meta = TAB_META[currentTab];
+      document.getElementById('panelTitle').innerHTML = `<i class="fa-solid ${meta.icon}"></i> ${meta.title}`;
+      document.getElementById('panelDesc').textContent = meta.desc;
+
+      const importControls = document.getElementById('importControls');
+      const templateBanner = document.getElementById('templateBanner');
+
+      if (meta.importable && currentTab !== 'outbound') {
+        importControls.innerHTML = `
+          <button class="btn btn-outline" onclick="downloadTemplate('${currentTab}')">
+            <i class="fa-solid fa-file-arrow-down"></i> Tải mẫu Import
+          </button>
+          <button class="btn btn-success" onclick="triggerImport('${currentTab}')">
+            <i class="fa-solid fa-file-import"></i> Import Data
+          </button>
+        `;
+        templateBanner.innerHTML = '';
+      } else {
+        importControls.innerHTML = '';
+        templateBanner.innerHTML = '';
+      }
+
+      document.getElementById('addRowBtn').style.display = currentTab === 'outbound' ? 'none' : '';
+
+      document.getElementById('outboundControls').innerHTML = currentTab === 'outbound' ? `
+        <button class="btn btn-outline" onclick="openOrderListModal()">
+          <i class="fa-solid fa-list-check"></i> Đơn hàng xuất (${(state.outboundOrders || []).length})
+        </button>
+        <button class="btn btn-success" onclick="openOrderModal()">
+          <i class="fa-solid fa-file-circle-plus"></i> Tạo đơn xuất
+        </button>
+      ` : '';
+
+      renderTableOnly();
+    }
+
+    /* Nhóm hiển thị theo ngày (chỉ thay đổi cách hiển thị, không đổi dữ liệu) */
+    function dateKeyOf(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return '';
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function dateLabelOf(key) {
+      if (!key) return 'Chưa có ngày xuất';
+      const [y, m, d] = key.split('-');
+      return `Ngày ${d}/${m}/${y}`;
+    }
+    const openOrderDates = new Set();   // ngày đang mở trong danh sách đơn xuất
+    const openOutboundDates = new Set(); // ngày đang mở trong bảng Outbound
+    function toggleDateGroup(scope, key) {
+      const set = scope === 'orders' ? openOrderDates : openOutboundDates;
+      if (set.has(key)) set.delete(key); else set.add(key);
+      if (scope === 'orders') renderOrderList(); else renderTableOnly();
+    }
+    function dateHeaderHtml(scope, key, colspan, isOpen, meta) {
+      return `<tr class="date-group-row" onclick="toggleDateGroup('${scope}','${key}')"><td colspan="${colspan}"><i class="fa-solid fa-chevron-${isOpen ? 'down' : 'right'} dg-chev"></i><i class="fa-solid fa-calendar-day"></i> ${dateLabelOf(key)}<span class="dg-meta">${meta}</span></td></tr>`;
+    }
+    function groupByDate(items, getIso) {
+      const map = new Map();
+      items.forEach(it => {
+        const k = dateKeyOf(getIso(it));
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(it);
+      });
+      return [...map.entries()].sort((a, b) => {
+        if (!a[0]) return 1;
+        if (!b[0]) return -1;
+        return a[0] < b[0] ? 1 : -1;
+      });
+    }
+
+    function renderTableOnly() {
+      const thead = document.getElementById('tableHead');
+      const tbody = document.getElementById('tableBody');
+      pageOffset = 0;
+      document.getElementById('pager').innerHTML = '';
+
+      if (currentTab === 'master') {
+        thead.innerHTML = `
+          <tr>
+            <th style="width:52px">#</th>
+            <th>Material</th>
+            <th>Material Description(EN)</th>
+            <th>Basic Mat.</th>
+            <th style="width:110px">Thao tác</th>
+          </tr>
+        `;
+        const rows = state.master.filter(r => matchesSearch([r.material, r.description, r.basicMat]));
+        if (!rows.length) return renderEmpty(tbody, 5);
+        tbody.innerHTML = paginate(rows).map((r, idx) => `
+          <tr>
+            <td>${idx + 1 + pageOffset}</td>
+            <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+            <td>${escapeHtml(r.description)}</td>
+            <td>${escapeHtml(r.basicMat)}</td>
+            <td>
+              <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-danger-ghost" onclick="deleteRow('${r.id}')" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      else if (currentTab === 'inventory') {
+        thead.innerHTML = `
+          <tr>
+            <th style="width:46px">#</th>
+            <th>Material</th>
+            <th>Material Description(EN)</th>
+            <th>Basic Mat.</th>
+            <th>Location</th>
+            <th class="num">Qty ( Sys )</th>
+            <th class="num">Qty ( Act)</th>
+            <th class="num">Remain (sys)</th>
+            <th class="num">Remain (Act)</th>
+            <th>Remark</th>
+            <th style="width:105px">Thao tác</th>
+          </tr>
+        `;
+        const pickIx = buildPickIndex();
+        const rows = state.inventory.map(r => {
+          const picked = pickedFast(pickIx, r.material, r.location);
+          const qtySys = Number(r.qtySys) || 0;
+          const qtyAct = Number(r.qtyAct) || 0;
+          const remainSys = qtySys - picked;
+          const remainAct = qtyAct - picked;
+          return { ...r, qtySys, qtyAct, remainSys, remainAct };
+        }).filter(r => r.remainSys !== 0).filter(r => matchesSearch([
+          r.material, r.description, r.basicMat, r.location,
+          r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark
+        ]));
+
+        if (!rows.length) return renderEmpty(tbody, 11);
+        tbody.innerHTML = paginate(rows).map((r, idx) => `
+          <tr>
+            <td>${idx + 1 + pageOffset}</td>
+            <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+            <td>${escapeHtml(r.description)}</td>
+            <td>${escapeHtml(r.basicMat)}</td>
+            <td><span class="loc-badge"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(r.location)}</span></td>
+            <td class="num">${r.qtySys.toLocaleString()}</td>
+            <td class="num">${r.qtyAct.toLocaleString()}</td>
+            <td class="num"><span class="${remainClass(r.remainSys)}">${r.remainSys.toLocaleString()}</span></td>
+            <td class="num"><span class="${remainClass(r.remainAct)}">${r.remainAct.toLocaleString()}</span></td>
+            <td>${escapeHtml(r.remark)}</td>
+            <td>
+              <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-danger-ghost" onclick="deleteRow('${r.id}')" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      else if (currentTab === 'outbound') {
+        thead.innerHTML = `
+          <tr>
+            <th style="width:48px">#</th>
+            <th>Material</th>
+            <th>Material Description(EN)</th>
+            <th>Basic Mat.</th>
+            <th>Location</th>
+            <th class="num">Qty (Pick)</th>
+            <th>Remark</th>
+            <th style="width:105px">Thao tác</th>
+          </tr>
+        `;
+        const rows = state.outbound.map(r => {
+          const qtySys = getInventorySysQty(r.material, r.location);
+          const qtyPick = Number(r.qtyPick) || 0;
+          return { ...r, qtySys, qtyPick };
+        }).filter(r => matchesSearch([
+          r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyPick, r.remark
+        ]));
+
+        if (!rows.length) return renderEmpty(tbody, 8);
+        const orderDateMap = {};
+        (state.outboundOrders || []).forEach(o => { orderDateMap[o.id] = o.exportedAt; });
+        const outRowHtml = (r, idx) => `
+          <tr>
+            <td>${idx + 1 + pageOffset}</td>
+            <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+            <td>${escapeHtml(r.description)}</td>
+            <td>${escapeHtml(r.basicMat)}</td>
+            <td><span class="loc-badge"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(r.location)}</span></td>
+            <td class="num" style="color:#d97706">${r.qtyPick.toLocaleString()}</td>
+            <td>${escapeHtml(r.remark)}</td>
+            <td>
+              <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-danger-ghost" onclick="deleteRow('${r.id}')" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `;
+        let seq = 0;
+        tbody.innerHTML = groupByDate(rows, r => orderDateMap[r.orderId]).map(([key, list]) => {
+          const totalPick = list.reduce((sum, r) => sum + r.qtyPick, 0);
+          const isOpen = !!searchQuery || openOutboundDates.has(key);
+          return dateHeaderHtml('outbound', key, 8, isOpen, `${list.length} dòng · Tổng Qty (Pick): ${totalPick.toLocaleString()}`)
+            + (isOpen ? list.map(r => outRowHtml(r, seq++)).join('') : '');
+        }).join('');
+      }
+
+      else if (currentTab === 'inbound') {
+        thead.innerHTML = `
+          <tr>
+            <th style="width:48px">#</th>
+            <th>Material</th>
+            <th>Material Description(EN)</th>
+            <th>Basic Mat.</th>
+            <th>Location</th>
+            <th class="num">Qty</th>
+            <th>Remark</th>
+            <th>Ngày tạo</th>
+            <th style="width:105px">Thao tác</th>
+          </tr>
+        `;
+        const rows = state.inbound.filter(r => matchesSearch([
+          r.material, r.description, r.basicMat, r.location, r.qty, r.remark, fmtDateTime(createdAtOf(r))
+        ]));
+        if (!rows.length) return renderEmpty(tbody, 9);
+        tbody.innerHTML = paginate(rows).map((r, idx) => `
+          <tr>
+            <td>${idx + 1 + pageOffset}</td>
+            <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+            <td>${escapeHtml(r.description)}</td>
+            <td>${escapeHtml(r.basicMat)}</td>
+            <td><span class="loc-badge"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(r.location)}</span></td>
+            <td class="num" style="color:#059669">+${(Number(r.qty) || 0).toLocaleString()}</td>
+            <td>${escapeHtml(r.remark)}</td>
+            <td style="white-space:nowrap">${escapeHtml(fmtDateTime(createdAtOf(r)))}</td>
+            <td>
+              <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-danger-ghost" onclick="deleteRow('${r.id}')" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      else if (currentTab === 'transfer') {
+        thead.innerHTML = `
+          <tr>
+            <th style="width:48px">#</th>
+            <th>Material</th>
+            <th>Material Description(EN)</th>
+            <th>Basic Mat.</th>
+            <th>Location form</th>
+            <th>Location to</th>
+            <th class="num">Qty</th>
+            <th>Trạng thái</th>
+            <th>Ngày tạo</th>
+            <th style="width:130px">Thao tác</th>
+          </tr>
+        `;
+        const rows = state.transfer.filter(r => matchesSearch([
+          r.material, r.description, r.basicMat, r.locFrom, r.locTo, r.qty, r.status, fmtDateTime(createdAtOf(r))
+        ]));
+        if (!rows.length) return renderEmpty(tbody, 10);
+        tbody.innerHTML = paginate(rows).map((r, idx) => `
+          <tr>
+            <td>${idx + 1 + pageOffset}</td>
+            <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+            <td>${escapeHtml(r.description)}</td>
+            <td>${escapeHtml(r.basicMat)}</td>
+            <td><span class="loc-badge">${escapeHtml(r.locFrom)}</span></td>
+            <td><span class="loc-badge" style="border-color:#93c5fd;background:#eff6ff;color:#1d4ed8"><i class="fa-solid fa-arrow-right"></i> ${escapeHtml(r.locTo)}</span></td>
+            <td class="num">${(Number(r.qty) || 0).toLocaleString()}</td>
+            <td>
+              <span class="status-tag ${r.status === 'Done' ? 'status-done' : 'status-pending'}">
+                <i class="fa-solid ${r.status === 'Done' ? 'fa-check' : 'fa-clock'}"></i> ${escapeHtml(r.status || 'Pending')}
+              </span>
+            </td>
+            <td style="white-space:nowrap">${escapeHtml(fmtDateTime(createdAtOf(r)))}</td>
+            <td>
+              ${r.status !== 'Done' ? `<button class="btn btn-success btn-sm" onclick="completeTransfer('${r.id}')" title="Xác nhận chuyển"><i class="fa-solid fa-check"></i></button>` : ''}
+              <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-danger-ghost" onclick="deleteRow('${r.id}')" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      else if (currentTab === 'putaway') {
+        thead.innerHTML = `
+          <tr>
+            <th style="width:48px">#</th>
+            <th>Material</th>
+            <th>Material Description(EN)</th>
+            <th>Basic Mat.</th>
+            <th>Location</th>
+            <th>Trạng thái</th>
+            <th style="width:130px">Thao tác</th>
+          </tr>
+        `;
+        const rows = state.putaway.filter(r => matchesSearch([
+          r.material, r.description, r.basicMat, r.location, r.status
+        ]));
+        if (!rows.length) return renderEmpty(tbody, 7);
+        tbody.innerHTML = paginate(rows).map((r, idx) => `
+          <tr>
+            <td>${idx + 1 + pageOffset}</td>
+            <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+            <td>${escapeHtml(r.description)}</td>
+            <td>${escapeHtml(r.basicMat)}</td>
+            <td><span class="loc-badge"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(r.location)}</span></td>
+            <td>
+              <span class="status-tag ${r.status === 'Done' ? 'status-done' : 'status-pending'}">
+                <i class="fa-solid ${r.status === 'Done' ? 'fa-check' : 'fa-clock'}"></i> ${escapeHtml(r.status || 'Pending')}
+              </span>
+            </td>
+            <td>
+              ${r.status !== 'Done' ? `<button class="btn btn-success btn-sm" onclick="completePutaway('${r.id}')" title="Hoàn tất Putaway"><i class="fa-solid fa-check"></i></button>` : ''}
+              <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-danger-ghost" onclick="deleteRow('${r.id}')" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function remainClass(val) {
+      if (val < 0) return 'remain-neg';
+      if (val === 0) return 'remain-zero';
+      return 'remain-pos';
+    }
+
+    function renderEmpty(tbody, cols) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="${cols}">
+            <div class="empty-state">
+              <i class="fa-solid fa-folder-open"></i>
+              <div>Không tìm thấy dữ liệu phù hợp${searchQuery ? ` cho "<strong>${escapeHtml(searchQuery)}</strong>"` : ''}.</div>
+            </div>
+          </td>
+        </tr>
+      `;
+    }
+
+    /* Modal Form Builder */
+    function buildFormFields(existing = null) {
+      const container = document.getElementById('modalFields');
+      const d = existing || {};
+
+      const masterOptions = state.master
+        .map(m => `<option value="${escapeHtml(m.material)}" ${d.material === m.material ? 'selected' : ''}>${escapeHtml(m.material)} — ${escapeHtml(m.description)}</option>`)
+        .join('');
+
+      const matSelectorHtml = `
+        <div class="form-group full">
+          <label>Material * (Chọn từ Master hoặc gõ mã mới)</label>
+          <input list="masterMaterialList" name="material" id="field_material" value="${escapeHtml(d.material || '')}" required oninput="onMaterialInput(this.value)" />
+          <datalist id="masterMaterialList">${masterOptions}</datalist>
+        </div>
+        <div class="form-group full">
+          <label>Material Description(EN)</label>
+          <input type="text" name="description" id="field_description" value="${escapeHtml(d.description || '')}" placeholder="Tự động điền nếu có trong Master Data" />
+        </div>
+        <div class="form-group">
+          <label>Basic Mat.</label>
+          <input type="text" name="basicMat" id="field_basicMat" value="${escapeHtml(d.basicMat || '')}" />
+        </div>
+      `;
+
+      if (currentTab === 'master') {
+        container.innerHTML = `
+          <div class="form-group">
+            <label>Material *</label>
+            <input type="text" name="material" value="${escapeHtml(d.material || '')}" required />
+          </div>
+          <div class="form-group">
+            <label>Basic Mat. *</label>
+            <input type="text" name="basicMat" value="${escapeHtml(d.basicMat || '')}" required />
+          </div>
+          <div class="form-group full">
+            <label>Material Description(EN) *</label>
+            <input type="text" name="description" value="${escapeHtml(d.description || '')}" required />
+          </div>
+        `;
+      } else if (currentTab === 'inventory') {
+        container.innerHTML = matSelectorHtml + `
+          <div class="form-group">
+            <label>Location *</label>
+            <input type="text" name="location" value="${escapeHtml(d.location || '')}" required />
+          </div>
+          <div class="form-group">
+            <label>Qty ( Sys ) *</label>
+            <input type="number" step="any" name="qtySys" value="${d.qtySys ?? 0}" required />
+          </div>
+          <div class="form-group">
+            <label>Qty ( Act) *</label>
+            <input type="number" step="any" name="qtyAct" value="${d.qtyAct ?? 0}" required />
+          </div>
+          <div class="form-group">
+            <label>Remark</label>
+            <input type="text" name="remark" value="${escapeHtml(d.remark || '')}" placeholder="Ghi chú tồn kho" />
+          </div>
+        `;
+      } else if (currentTab === 'outbound') {
+        const currentSys = getInventorySysQty(d.material || '', d.location || '');
+        container.innerHTML = matSelectorHtml + `
+          <div class="form-group">
+            <label>Location *</label>
+            <input type="text" name="location" id="field_location" value="${escapeHtml(d.location || '')}" required oninput="refreshOutboundSysQty()" />
+          </div>
+          <div class="form-group">
+            <label>Qty ( Sys ) [Tự động từ Inventory]</label>
+            <input type="number" id="field_qtySys_preview" value="${currentSys}" readonly />
+          </div>
+          <div class="form-group">
+            <label>Qty (Pick) *</label>
+            <input type="number" step="any" name="qtyPick" value="${d.qtyPick ?? 0}" required />
+          </div>
+          <div class="form-group">
+            <label>Remark</label>
+            <input type="text" name="remark" value="${escapeHtml(d.remark || '')}" placeholder="Mã đơn xuất / ghi chú" />
+          </div>
+        `;
+      } else if (currentTab === 'inbound') {
+        container.innerHTML = matSelectorHtml + `
+          <div class="form-group">
+            <label>Location *</label>
+            <input type="text" name="location" value="${escapeHtml(d.location || '')}" required />
+          </div>
+          <div class="form-group">
+            <label>Qty *</label>
+            <input type="number" step="any" name="qty" value="${d.qty ?? 0}" required />
+          </div>
+          <div class="form-group full">
+            <label>Remark</label>
+            <input type="text" name="remark" value="${escapeHtml(d.remark || '')}" placeholder="PO / Phiếu nhập / Ghi chú" />
+          </div>
+        `;
+      } else if (currentTab === 'transfer') {
+        const stockOptions = getStockMaterials()
+          .map(m => `<option value="${escapeHtml(m.material)}">${escapeHtml(m.description)} — tồn ${m.total.toLocaleString()}</option>`).join('');
+        container.innerHTML = `
+          <div class="form-group full">
+            <label>Material * (Chọn từ Inventory còn tồn)</label>
+            <input list="transferMaterialList" name="material" id="field_material" value="${escapeHtml(d.material || '')}" required placeholder="Chọn vật tư trong Inventory" oninput="onTransferMaterialInput(this.value)" />
+            <datalist id="transferMaterialList">${stockOptions}</datalist>
+          </div>
+          <div class="form-group full">
+            <label>Material Description(EN)</label>
+            <input type="text" name="description" id="field_description" value="${escapeHtml(d.description || '')}" readonly placeholder="Tự động lấy từ Inventory" />
+          </div>
+          <div class="form-group">
+            <label>Basic Mat.</label>
+            <input type="text" name="basicMat" id="field_basicMat" value="${escapeHtml(d.basicMat || '')}" readonly />
+          </div>
+          <div class="form-group">
+            <label>Location form * (vị trí đang có tồn)</label>
+            <select name="locFrom" id="field_locFrom" required onchange="updateTransferHint()"></select>
+          </div>
+          <div class="form-group">
+            <label>Location to *</label>
+            <input type="text" name="locTo" value="${escapeHtml(d.locTo || '')}" required placeholder="Vị trí đích" />
+          </div>
+          <div class="form-group">
+            <label>Qty *</label>
+            <input type="number" step="any" name="qty" id="field_qty" value="${d.qty ?? 0}" required oninput="updateTransferHint()" />
+            <div id="transferHint" style="font-size:11.5px;margin-top:4px"></div>
+          </div>
+          <div class="form-group">
+            <label>Trạng thái</label>
+            <select name="status">
+              <option value="Pending" ${d.status !== 'Done' ? 'selected' : ''}>Pending</option>
+              <option value="Done" ${d.status === 'Done' ? 'selected' : ''}>Done</option>
+            </select>
+          </div>
+        `;
+        refreshTransferLocations(d.material || '', d.locFrom || '');
+      } else if (currentTab === 'putaway') {
+        container.innerHTML = matSelectorHtml + `
+          <div class="form-group">
+            <label>Location *</label>
+            <input type="text" name="location" value="${escapeHtml(d.location || '')}" required />
+          </div>
+          <div class="form-group">
+            <label>Trạng thái</label>
+            <select name="status">
+              <option value="Pending" ${d.status !== 'Done' ? 'selected' : ''}>Pending</option>
+              <option value="Done" ${d.status === 'Done' ? 'selected' : ''}>Done</option>
+            </select>
+          </div>
+        `;
+      }
+    }
+
+    /* ===== Transfer: lấy dữ liệu từ Inventory ===== */
+    function refreshTransferLocations(material, selected) {
+      const sel = document.getElementById('field_locFrom');
+      if (!sel) return;
+      const locs = material ? getStockLocations(material) : [];
+      const hasSel = selected && locs.some(l => l.key === normKey(selected));
+      sel.innerHTML = '<option value="">-- Chọn vị trí nguồn --</option>'
+        + locs.map(l => `<option value="${escapeHtml(l.location)}" ${hasSel && l.key === normKey(selected) ? 'selected' : ''}>${escapeHtml(l.location)} — tồn ${l.avail.toLocaleString()}</option>`).join('')
+        + (selected && !hasSel ? `<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)}</option>` : '');
+      if (!selected && locs.length === 1) sel.value = locs[0].location;
+      updateTransferHint();
+    }
+
+    function onTransferMaterialInput(val) {
+      const code = normKey(val);
+      const found = code ? getStockMaterials().find(m => normKey(m.material) === code) : null;
+      const descEl = document.getElementById('field_description');
+      const basicEl = document.getElementById('field_basicMat');
+      if (descEl) descEl.value = found ? found.description : '';
+      if (basicEl) basicEl.value = found ? found.basicMat : '';
+      refreshTransferLocations(found ? found.material : '', '');
+    }
+
+    function updateTransferHint() {
+      const el = document.getElementById('transferHint');
+      if (!el) return;
+      el.textContent = '';
+      const mat = document.getElementById('field_material')?.value || '';
+      const loc = document.getElementById('field_locFrom')?.value || '';
+      if (!mat || !loc) return;
+      const e = getStockLocations(mat).find(x => x.key === normKey(loc));
+      if (!e) return;
+      const qty = Number(document.getElementById('field_qty')?.value) || 0;
+      if (qty > e.avail) {
+        el.style.color = '#dc2626';
+        el.textContent = `Vượt tồn tại ${e.location} (tối đa ${e.avail.toLocaleString()})`;
+      } else {
+        el.style.color = '#64748b';
+        el.textContent = `Tồn tại ${e.location}: ${e.avail.toLocaleString()}`;
+      }
+    }
+
+    function onMaterialInput(val) {
+      const found = findMaster(val);
+      if (found) {
+        const descEl = document.getElementById('field_description');
+        const basicEl = document.getElementById('field_basicMat');
+        if (descEl) descEl.value = found.description;
+        if (basicEl) basicEl.value = found.basicMat;
+      }
+      if (currentTab === 'outbound') refreshOutboundSysQty();
+    }
+
+    function refreshOutboundSysQty() {
+      const mat = document.getElementById('field_material')?.value || '';
+      const loc = document.getElementById('field_location')?.value || '';
+      const preview = document.getElementById('field_qtySys_preview');
+      if (preview) preview.value = getInventorySysQty(mat, loc);
+    }
+
+    function openAddModal() {
+      editingId = null;
+      document.getElementById('modalTitle').innerHTML = `<i class="fa-solid fa-plus"></i> Thêm bản ghi — ${TAB_META[currentTab].title}`;
+      buildFormFields(null);
+      document.getElementById('formModal').classList.add('open');
+    }
+
+    function openEditModal(id) {
+      const item = state[currentTab].find(r => r.id === id);
+      if (!item) return;
+      editingId = id;
+      document.getElementById('modalTitle').innerHTML = `<i class="fa-solid fa-pen"></i> Cập nhật bản ghi — ${TAB_META[currentTab].title}`;
+      buildFormFields(item);
+      document.getElementById('formModal').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('formModal').classList.remove('open');
+      editingId = null;
+    }
+
+    async function submitForm(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = Object.fromEntries(fd.entries());
+
+      if (data.material) {
+        data.material = data.material.trim().toUpperCase();
+        const masterMatch = findMaster(data.material);
+        if (!data.description && masterMatch) data.description = masterMatch.description;
+        if (!data.basicMat && masterMatch) data.basicMat = masterMatch.basicMat;
+      }
+
+      if (['qtySys', 'qtyAct', 'qtyPick', 'qty'].some(k => k in data)) {
+        ['qtySys', 'qtyAct', 'qtyPick', 'qty'].forEach(k => {
+          if (k in data) data[k] = Number(data[k]) || 0;
+        });
+      }
+
+      if (currentTab === 'transfer') {
+        const prev = editingId ? state.transfer.find(r => r.id === editingId) : null;
+        if (!(prev && prev.status === 'Done')) {
+          const matKey = normKey(data.material);
+          if (!getStockMaterials().some(m => normKey(m.material) === matKey)) {
+            showToast('Material không còn tồn kho trong Inventory!', 'error'); return;
+          }
+          const locEntry = getStockLocations(matKey).find(x => x.key === normKey(data.locFrom));
+          if (!locEntry) { showToast('Location form phải là vị trí đang có tồn trong Inventory!', 'error'); return; }
+          if (data.qty <= 0) { showToast('Qty phải lớn hơn 0!', 'error'); return; }
+          if (data.qty > locEntry.avail) {
+            showToast(`Qty vượt tồn: ${locEntry.location} chỉ còn ${locEntry.avail.toLocaleString()}`, 'error'); return;
+          }
+        }
+      }
+
+      if (editingId) {
+        const idx = state[currentTab].findIndex(r => r.id === editingId);
+        if (idx !== -1) {
+          const wasDone = state[currentTab][idx].status === 'Done';
+          state[currentTab][idx] = { ...state[currentTab][idx], ...data };
+          if (currentTab === 'transfer' && !wasDone && data.status === 'Done') applyTransferToInventory(state.transfer[idx]);
+        }
+        showToast('Đã cập nhật bản ghi!', 'success');
+      } else {
+        const newRecord = { id: `${currentTab[0]}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...((currentTab === 'inbound' || currentTab === 'transfer') ? { createdAt: new Date().toISOString() } : {}), ...data };
+        state[currentTab].unshift(newRecord);
+        if (currentTab === 'transfer' && newRecord.status === 'Done') applyTransferToInventory(newRecord);
+
+        // Nếu thêm Inbound mới, tự động cộng vào Inventory
+        if (currentTab === 'inbound') {
+          syncInboundToInventory(newRecord);
+        }
+        showToast('Đã thêm bản ghi mới!', 'success');
+      }
+
+      await saveState();
+      closeModal();
+      renderTableOnly();
+    }
+
+    function syncInboundToInventory(inboundRow) {
+      const mat = inboundRow.material.trim().toUpperCase();
+      const loc = (inboundRow.location || 'RCV-01').trim();
+      const addQty = Number(inboundRow.qty) || 0;
+      if (!mat || addQty <= 0) return;
+
+      const existing = state.inventory.find(
+        inv => inv.material.trim().toUpperCase() === mat && inv.location.trim().toUpperCase() === loc.toUpperCase()
+      );
+      if (existing) {
+        existing.qtySys = (Number(existing.qtySys) || 0) + addQty;
+        existing.qtyAct = (Number(existing.qtyAct) || 0) + addQty;
+      } else {
+        const m = findMaster(mat);
+        state.inventory.unshift({
+          id: `i_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          material: mat,
+          description: inboundRow.description || m?.description || '',
+          basicMat: inboundRow.basicMat || m?.basicMat || '',
+          location: loc,
+          qtySys: addQty,
+          qtyAct: addQty,
+          remark: ''
+        });
+      }
+    }
+
+    /* Cập nhật Inventory theo Transfer: trừ ở Location form, cộng vào Location to */
+    function applyTransferToInventory(tr) {
+      const mat = tr.material.trim().toUpperCase();
+      const qty = Number(tr.qty) || 0;
+      const fromKey = String(tr.locFrom || '').trim().toUpperCase();
+      const toKey = String(tr.locTo || '').trim().toUpperCase();
+
+      // Trừ tồn tại vị trí nguồn (trải đều nếu có nhiều dòng cùng Material + Location)
+      let needSys = qty, needAct = qty;
+      state.inventory
+        .filter(inv => inv.material.trim().toUpperCase() === mat && inv.location.trim().toUpperCase() === fromKey)
+        .forEach(inv => {
+          const takeSys = Math.min(Number(inv.qtySys) || 0, needSys);
+          inv.qtySys = (Number(inv.qtySys) || 0) - takeSys;
+          needSys -= takeSys;
+          const takeAct = Math.min(Number(inv.qtyAct) || 0, needAct);
+          inv.qtyAct = (Number(inv.qtyAct) || 0) - takeAct;
+          needAct -= takeAct;
+        });
+
+      // Cộng tồn vào vị trí đích
+      const toInv = state.inventory.find(
+        inv => inv.material.trim().toUpperCase() === mat && inv.location.trim().toUpperCase() === toKey
+      );
+      if (toInv) {
+        toInv.qtySys = (Number(toInv.qtySys) || 0) + qty;
+        toInv.qtyAct = (Number(toInv.qtyAct) || 0) + qty;
+      } else {
+        const m = findMaster(mat);
+        state.inventory.unshift({
+          id: `i_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          material: mat,
+          description: tr.description || m?.description || '',
+          basicMat: tr.basicMat || m?.basicMat || '',
+          location: String(tr.locTo || '').trim(),
+          qtySys: qty,
+          qtyAct: qty,
+          remark: ''
+        });
+      }
+    }
+
+    function transferShortage(tr) {
+      const e = getStockLocations(tr.material).find(x => x.key === normKey(tr.locFrom));
+      const avail = e ? e.avail : 0;
+      return (Number(tr.qty) || 0) > avail ? avail : null;
+    }
+
+    async function completeTransfer(id) {
+      const tr = state.transfer.find(r => r.id === id);
+      if (!tr || tr.status === 'Done') return;
+
+      const shortage = transferShortage(tr);
+      if (shortage !== null) {
+        showToast(`Không đủ tồn để Transfer: ${tr.locFrom} chỉ còn ${shortage.toLocaleString()}`, 'error');
+        return;
+      }
+      tr.status = 'Done';
+      applyTransferToInventory(tr);
+
+      const qty = Number(tr.qty) || 0;
+      await saveState();
+      renderTableOnly();
+      showToast(`Đã hoàn tất Transfer ${tr.material.trim().toUpperCase()} (${qty}) ${tr.locFrom} -> ${tr.locTo}, Inventory đã cập nhật`, 'success');
+    }
+
+    async function completePutaway(id) {
+      const p = state.putaway.find(r => r.id === id);
+      if (!p) return;
+      p.status = 'Done';
+      await saveState();
+      renderTableOnly();
+      showToast(`Đã hoàn tất Putaway ${p.material} tại ${p.location}`, 'success');
+    }
+
+    async function deleteRow(id) {
+      if (!confirm('Bạn có chắc muốn xóa bản ghi này?')) return;
+      state[currentTab] = state[currentTab].filter(r => r.id !== id);
+      await saveState();
+      renderTableOnly();
+      showToast('Đã xóa bản ghi.', 'warning');
+    }
+
+    /* ===== Outbound Orders (Tạo đơn xuất + Xuất PDF) ===== */
+    let orderLines = [];
+    let expandedOrderId = null;
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    /* Ngày tạo của bản ghi: ưu tiên createdAt; bản ghi cũ lấy từ mốc thời gian trong id */
+    function createdAtOf(r) {
+      if (r && r.createdAt) return r.createdAt;
+      const m = r && typeof r.id === 'string' ? r.id.match(/^[a-z]+_(\d{12,})/i) : null;
+      return m ? new Date(Number(m[1])).toISOString() : '';
+    }
+
+    function fmtDateTime(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return '';
+      return `${pad2(d.getHours())}:${pad2(d.getMinutes())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+    }
+
+    function toLocalInputValue(d) {
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+
+    function generateOrderCode(d) {
+      const orders = state.outboundOrders || [];
+      const prefix = `XK-${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-`;
+      let n = orders.filter(o => String(o.code).startsWith(prefix)).length + 1;
+      let code = prefix + String(n).padStart(3, '0');
+      while (orders.some(o => o.code === code)) {
+        n++;
+        code = prefix + String(n).padStart(3, '0');
+      }
+      return code;
+    }
+
+    function normKey(v) { return String(v || '').trim().toUpperCase(); }
+
+    /* Các vị trí còn tồn của 1 Material = Inventory Qty(Sys) - tổng Outbound đã xuất tại vị trí đó (- phần đã giữ trong đơn đang tạo) */
+    function getStockLocations(material, used = {}) {
+      const mat = normKey(material);
+      const map = new Map();
+      state.inventory.forEach(inv => {
+        if (normKey(inv.material) !== mat) return;
+        const lk = normKey(inv.location);
+        if (!map.has(lk)) {
+          map.set(lk, { location: String(inv.location || '').trim(), key: lk, avail: 0, description: inv.description || '', basicMat: inv.basicMat || '' });
+        }
+        map.get(lk).avail += Number(inv.qtySys) || 0;
+      });
+      state.outbound.forEach(o => {
+        if (normKey(o.material) !== mat) return;
+        const e = map.get(normKey(o.location));
+        if (e) e.avail -= Number(o.qtyPick) || 0;
+      });
+      return [...map.values()]
+        .map(e => ({ ...e, avail: e.avail - (used[`${mat}|${e.key}`] || 0) }))
+        .filter(e => e.avail > 0);
+    }
+
+    function getStockMaterials() {
+      const seen = new Map();
+      state.inventory.forEach(inv => {
+        const k = normKey(inv.material);
+        if (k && !seen.has(k)) seen.set(k, inv);
+      });
+      const result = [];
+      seen.forEach((inv, k) => {
+        const locs = getStockLocations(k);
+        const total = locs.reduce((s, l) => s + l.avail, 0);
+        if (total > 0) {
+          const m = findMaster(k);
+          result.push({
+            material: String(inv.material).trim(),
+            description: inv.description || m?.description || '',
+            basicMat: inv.basicMat || m?.basicMat || '',
+            total
+          });
+        }
+      });
+      return result;
+    }
+
+    function blankOrderLine() {
+      return { material: '', matched: '', loc: '', description: '', basicMat: '', qtyPick: '', remark: '' };
+    }
+
+    function openOrderModal() {
+      if (!state.outboundOrders) state.outboundOrders = [];
+      const stockMats = getStockMaterials();
+      if (!stockMats.length) {
+        showToast('Inventory hiện không có vật tư nào còn tồn kho để xuất!', 'error');
+        return;
+      }
+      const now = new Date();
+      document.getElementById('orderCode').value = generateOrderCode(now);
+      document.getElementById('orderDO').value = '';
+      document.getElementById('orderDateTime').value = toLocalInputValue(now);
+      document.getElementById('orderMaterialList').innerHTML = stockMats
+        .map(m => `<option value="${escapeHtml(m.material)}">${escapeHtml(m.description)} — tồn ${m.total.toLocaleString()}</option>`).join('');
+      orderLines = [blankOrderLine()];
+      renderOrderLines();
+      document.getElementById('orderModal').classList.add('open');
+    }
+
+    function closeOrderModal() {
+      document.getElementById('orderModal').classList.remove('open');
+    }
+
+    function lineAvailAtLoc(l) {
+      if (!l.matched || !l.loc) return 0;
+      const e = getStockLocations(l.matched).find(x => x.key === normKey(l.loc));
+      return e ? e.avail : 0;
+    }
+
+    function renderOrderLines() {
+      document.getElementById('orderLinesBody').innerHTML = orderLines.map((l, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><input list="orderMaterialList" value="${escapeHtml(l.material)}" placeholder="Chọn vật tư còn tồn" oninput="onOrderLineInput(${i}, 'material', this.value)" /></td>
+          <td><input id="ol_description_${i}" value="${escapeHtml(l.description)}" readonly /></td>
+          <td><input id="ol_basicMat_${i}" value="${escapeHtml(l.basicMat)}" readonly /></td>
+          <td><input id="ol_loc_${i}" value="${escapeHtml(l.loc)}" readonly /></td>
+          <td>
+            <input class="qty" type="number" step="any" min="0" value="${escapeHtml(l.qtyPick)}" oninput="onOrderLineInput(${i}, 'qtyPick', this.value)" />
+            <div id="ol_hint_${i}" style="font-size:11px;margin-top:3px"></div>
+          </td>
+          <td><input value="${escapeHtml(l.remark)}" oninput="onOrderLineInput(${i}, 'remark', this.value)" /></td>
+          <td><button type="button" class="btn btn-danger-ghost" onclick="removeOrderLine(${i})" title="Xóa dòng"><i class="fa-solid fa-trash"></i></button></td>
+        </tr>
+      `).join('');
+      orderLines.forEach((_, i) => updateOrderHint(i));
+    }
+
+    function setLineField(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.value = val;
+    }
+
+    function onOrderLineInput(i, key, val) {
+      const l = orderLines[i];
+      l[key] = val;
+
+      if (key === 'material') {
+        const code = normKey(val);
+        const found = code ? getStockMaterials().find(m => normKey(m.material) === code) : null;
+        if (found) {
+          if (l.matched !== code) {
+            l.matched = code;
+            const locs = getStockLocations(code);
+            l.loc = locs[Math.floor(Math.random() * locs.length)].location; // vị trí ngẫu nhiên đang chứa hàng
+            l.description = found.description;
+            l.basicMat = found.basicMat;
+          }
+        } else {
+          l.matched = ''; l.loc = ''; l.description = ''; l.basicMat = '';
+        }
+        setLineField(`ol_description_${i}`, l.description);
+        setLineField(`ol_basicMat_${i}`, l.basicMat);
+        setLineField(`ol_loc_${i}`, l.loc);
+        setLineField(`ol_avail_${i}`, l.matched ? lineAvailAtLoc(l).toLocaleString() : '');
+      }
+      orderLines.forEach((_, n) => updateOrderHint(n));
+    }
+
+    function updateOrderHint(i) {
+      const l = orderLines[i];
+      const el = document.getElementById(`ol_hint_${i}`);
+      if (!el) return;
+      el.textContent = '';
+      if (!l.matched) return;
+      const qty = Number(l.qtyPick) || 0;
+      const availLoc = lineAvailAtLoc(l);
+      const total = getStockLocations(l.matched).reduce((s, x) => s + x.avail, 0);
+      // Tồn còn lại cho dòng này = tổng tồn - phần các dòng phía trên (cùng Material) đã lấy
+      const prevQty = orderLines.slice(0, i)
+        .filter(x => x.matched === l.matched)
+        .reduce((s, x) => s + Math.max(Number(x.qtyPick) || 0, 0), 0);
+      const avail = Math.max(total - prevQty, 0);
+      if (qty > avail) {
+        const shortage = Number((qty - avail).toFixed(6));
+        el.style.color = '#dc2626';
+        el.textContent = `Chỉ pick được ${avail.toLocaleString()} – Còn thiếu ${shortage.toLocaleString()}`;
+      } else if (qty > availLoc) {
+        el.style.color = '#d97706';
+        el.textContent = 'Sẽ lấy thêm từ vị trí khác';
+      }
+    }
+
+    function addOrderLine() {
+      orderLines.push(blankOrderLine());
+      renderOrderLines();
+    }
+
+    function triggerOrderImport() {
+      const input = document.getElementById('orderFileInput');
+      input.value = '';
+      input.click();
+    }
+
+    function handleOrderImport(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (evt) {
+        try {
+          const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+          const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
+          if (!rows.length) { showToast('File import không có dòng dữ liệu nào!', 'error'); return; }
+
+          // Bỏ dòng trống mặc định nếu chưa nhập gì
+          if (orderLines.length === 1 && !orderLines[0].material && !orderLines[0].qtyPick) orderLines = [];
+
+          let added = 0, unmatched = 0;
+          rows.forEach(r => {
+            const material = String(pickCol(r, ['Material', 'Mat'])).trim();
+            if (!material) return;
+            const qtyPick = pickCol(r, ['Qty (Pick)', 'Qty(Pick)', 'QtyPick', 'Qty_Pick']);
+            const remark = String(pickCol(r, ['Remark', 'Note'])).trim();
+            const l = blankOrderLine();
+            orderLines.push(l);
+            const idx = orderLines.length - 1;
+            onOrderLineInput(idx, 'material', material);
+            onOrderLineInput(idx, 'qtyPick', qtyPick === '' ? '' : String(qtyPick));
+            onOrderLineInput(idx, 'remark', remark);
+            if (!l.matched) unmatched++;
+            added++;
+          });
+
+          if (!orderLines.length) orderLines.push(blankOrderLine());
+          renderOrderLines();
+          if (!added) { showToast('Không tìm thấy dòng có Material trong file!', 'error'); return; }
+          showToast(`Đã import ${added} dòng vào đơn xuất${unmatched ? ` (${unmatched} dòng Material không có tồn kho)` : ''}!`, unmatched ? 'warning' : 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Lỗi đọc file Import. Vui lòng kiểm tra định dạng mẫu!', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function removeOrderLine(i) {
+      orderLines.splice(i, 1);
+      if (!orderLines.length) orderLines.push(blankOrderLine());
+      renderOrderLines();
+    }
+
+    async function saveOutboundOrder() {
+      const dtVal = document.getElementById('orderDateTime').value;
+      if (!dtVal) { showToast('Vui lòng chọn ngày giờ xuất!', 'error'); return; }
+
+      const filled = orderLines.filter(l => l.material || l.qtyPick);
+      if (!filled.length) { showToast('Đơn xuất chưa có dòng hàng nào!', 'error'); return; }
+
+      // Phân bổ số lượng vào các vị trí có tồn (ưu tiên vị trí đã hiển thị, còn thiếu thì lấy ngẫu nhiên vị trí khác)
+      const used = {};
+      const lines = [];
+      let splitCount = 0;
+      const shortages = [];
+
+      for (let n = 0; n < filled.length; n++) {
+        const l = filled[n];
+        const matKey = normKey(l.material);
+        const qty = Number(l.qtyPick) || 0;
+        if (!l.matched || l.matched !== matKey) {
+          showToast(`Dòng ${n + 1}: Material không có tồn kho trong Inventory`, 'error');
+          return;
+        }
+        if (qty <= 0) { showToast(`Dòng ${n + 1}: Qty (Pick) phải lớn hơn 0`, 'error'); return; }
+
+        let locs = getStockLocations(matKey, used);
+        const total = locs.reduce((s, x) => s + x.avail, 0);
+        // Vượt tồn: chỉ pick bằng số lượng tồn, ghi nhận phần còn thiếu
+        const pickQty = Math.min(qty, total);
+        if (qty > total) {
+          shortages.push({ material: matKey, description: l.description, required: qty, picked: pickQty, shortage: Number((qty - pickQty).toFixed(6)) });
+        }
+
+        const preferred = locs.find(x => x.key === normKey(l.loc));
+        const others = locs.filter(x => x !== preferred).sort(() => Math.random() - 0.5);
+        const ordered = preferred ? [preferred, ...others] : others;
+
+        let remaining = pickQty;
+        let parts = 0;
+        for (const loc of ordered) {
+          if (remaining <= 0) break;
+          const take = Math.min(loc.avail, remaining);
+          used[`${matKey}|${loc.key}`] = (used[`${matKey}|${loc.key}`] || 0) + take;
+          lines.push({
+            material: matKey,
+            description: l.description,
+            basicMat: l.basicMat,
+            location: loc.location,
+            qtyPick: take,
+            remark: String(l.remark || '').trim()
+          });
+          remaining -= take;
+          parts++;
+        }
+        if (parts > 1) splitCount++;
+      }
+
+      if (!lines.length) { showToast('Không còn tồn kho để pick cho đơn này!', 'error'); return; }
+
+      if (!state.outboundOrders) state.outboundOrders = [];
+      const exportedAt = new Date(dtVal);
+      let code = document.getElementById('orderCode').value;
+      if (state.outboundOrders.some(o => o.code === code)) code = generateOrderCode(exportedAt);
+
+      const order = {
+        id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        code,
+        exportedAt: exportedAt.toISOString(),
+        doNo: document.getElementById('orderDO').value.trim(),
+        lines,
+        shortages
+      };
+      state.outboundOrders.unshift(order);
+      openOrderDates.add(dateKeyOf(order.exportedAt));
+      openOutboundDates.add(dateKeyOf(order.exportedAt));
+
+      // Ghi các dòng vào bảng Outbound để tồn kho (Remain) tiếp tục tính theo logic hiện có
+      [...lines].reverse().forEach(l => {
+        state.outbound.unshift({
+          id: `o_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          material: l.material,
+          description: l.description,
+          basicMat: l.basicMat,
+          location: l.location,
+          qtyPick: l.qtyPick,
+          remark: l.remark || code,
+          orderId: order.id
+        });
+      });
+
+      await saveState();
+      closeOrderModal();
+      renderCurrentTab();
+      showToast(`Đã tạo đơn xuất ${code}` + (splitCount ? ` (${splitCount} dòng được chia nhiều vị trí)` : '')
+        + (shortages.length ? `. Còn thiếu: ${shortages.map(x => `${x.material}: ${x.shortage.toLocaleString()}`).join(', ')}` : ''), shortages.length ? 'warning' : 'success');
+      openOrderListModal();
+    }
+
+    function openOrderListModal() {
+      renderOrderList();
+      document.getElementById('orderListModal').classList.add('open');
+    }
+
+    function closeOrderListModal() {
+      document.getElementById('orderListModal').classList.remove('open');
+    }
+
+    function renderOrderList() {
+      const orders = state.outboundOrders || [];
+      const body = document.getElementById('orderListBody');
+      if (!orders.length) {
+        body.innerHTML = `<div class="empty-state"><i class="fa-solid fa-folder-open"></i><div>Chưa có đơn hàng xuất nào.</div></div>`;
+        return;
+      }
+      const sorted = [...orders].sort((a, b) => new Date(b.exportedAt) - new Date(a.exportedAt));
+      body.innerHTML = `
+        <label style="display:inline-flex;align-items:center;gap:6px;margin-bottom:10px;font-size:13px;cursor:pointer">
+          <input type="checkbox" ${isShortageOnPXK() ? 'checked' : ''} onchange="setShortageOnPXK(this.checked)" style="width:auto;min-width:0" />
+          Hiển thị phần thiếu trên PXK
+        </label>
+        <table class="ord-table">
+          <thead>
+            <tr>
+              <th>Mã đơn</th>
+              <th>Ngày giờ xuất</th>
+              <th class="num">Số dòng</th>
+              <th class="num">Tổng Qty (Pick)</th>
+              <th style="width:310px">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${groupByDate(sorted, o => o.exportedAt).map(([key, dayOrders]) => `
+              ${dateHeaderHtml('orders', key, 5, openOrderDates.has(key), `${dayOrders.length} đơn`)}
+              ${!openOrderDates.has(key) ? '' : dayOrders.map(o => {
+              const total = o.lines.reduce((s, l) => s + (Number(l.qtyPick) || 0), 0);
+              const open = expandedOrderId === o.id;
+              return `
+                <tr>
+                  <td><span class="code-badge">${escapeHtml(o.code)}</span>${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: <b>${escapeHtml(o.doNo)}</b></div>` : ''}</td>
+                  <td>${escapeHtml(fmtDateTime(o.exportedAt))}</td>
+                  <td class="num">${o.lines.length}</td>
+                  <td class="num">${total.toLocaleString()}</td>
+                  <td>
+                    <button class="btn btn-outline btn-sm" onclick="toggleOrderDetail('${o.id}')"><i class="fa-solid ${open ? 'fa-eye-slash' : 'fa-eye'}"></i> Xem</button>
+                    ${canPickShortage(o) ? `<button class="btn btn-success btn-sm" onclick="pickShortage('${o.id}')"><i class="fa-solid fa-boxes-packing"></i> Pick bù</button>` : ''}
+                    <button class="btn btn-primary btn-sm" onclick="exportOrderPDF('${o.id}')"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+                    <button class="btn btn-danger-ghost" onclick="deleteOrder('${o.id}')" title="Xóa đơn"><i class="fa-solid fa-trash"></i></button>
+                  </td>
+                </tr>
+                ${open ? `
+                <tr class="ord-detail-row"><td colspan="5">
+                  <table class="ord-table">
+                    <thead><tr><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty (Pick)</th><th>Remark</th></tr></thead>
+                    <tbody>
+                      ${o.lines.map(l => `
+                        <tr>
+                          <td>${escapeHtml(l.material)}</td>
+                          <td>${escapeHtml(l.description)}</td>
+                          <td>${escapeHtml(l.basicMat)}</td>
+                          <td>${escapeHtml(l.location)}</td>
+                          <td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td>
+                          <td>${escapeHtml(l.remark)}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                  </table>
+                  ${(o.shortages || []).map(x => `<div style="color:${x.shortage > 0 ? '#dc2626' : '#16a34a'};margin-top:4px">${escapeHtml(x.material)}: yêu cầu ${x.required.toLocaleString()}, đã pick ${x.picked.toLocaleString()}, <b>còn thiếu ${x.shortage.toLocaleString()}</b></div>`).join('')}
+                </td></tr>` : ''}
+              `;
+            }).join('')}
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    /* Pick bù: chỉ hiện nút khi đơn còn thiếu và vật tư đã có tồn lại */
+    function canPickShortage(o) {
+      return (o.shortages || []).some(x => x.shortage > 0 && getStockLocations(x.material).length);
+    }
+
+    async function pickShortage(id) {
+      const order = (state.outboundOrders || []).find(x => x.id === id);
+      if (!order || !canPickShortage(order)) return;
+      if (!confirm(`Pick bù phần còn thiếu cho đơn ${order.code}?`)) return;
+
+      const used = {};
+      const newLines = [];
+      const stamp = fmtDateTime(new Date().toISOString());
+
+      (order.shortages || []).forEach(x => {
+        if (!(x.shortage > 0)) return;
+        const matKey = normKey(x.material);
+        let remaining = x.shortage;
+        for (const loc of getStockLocations(matKey, used)) {
+          if (remaining <= 0) break;
+          const take = Math.min(loc.avail, remaining);
+          used[`${matKey}|${loc.key}`] = (used[`${matKey}|${loc.key}`] || 0) + take;
+          newLines.push({
+            material: matKey,
+            description: x.description || loc.description,
+            basicMat: loc.basicMat || findMaster(matKey)?.basicMat || '',
+            location: loc.location,
+            qtyPick: take,
+            remark: `Pick bù ${stamp}`
+          });
+          remaining = Number((remaining - take).toFixed(6));
+        }
+        x.picked = Number((x.picked + x.shortage - remaining).toFixed(6));
+        x.shortage = remaining;
+      });
+
+      order.lines.push(...newLines);
+      [...newLines].reverse().forEach(l => {
+        state.outbound.unshift({
+          id: `o_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          ...l,
+          orderId: order.id
+        });
+      });
+
+      await saveState();
+      renderCurrentTab();
+      renderOrderList();
+      const left = order.shortages.filter(x => x.shortage > 0);
+      showToast(left.length
+        ? `Đã pick bù. Còn thiếu: ${left.map(x => `${x.material}: ${x.shortage.toLocaleString()}`).join(', ')}`
+        : `Đơn ${order.code} đã pick đủ!`, left.length ? 'warning' : 'success');
+    }
+
+    function toggleOrderDetail(id) {
+      expandedOrderId = expandedOrderId === id ? null : id;
+      renderOrderList();
+    }
+
+    async function deleteOrder(id) {
+      if (!confirm('Xóa đơn xuất này khỏi danh sách?\n(Các dòng đã ghi trong bảng Outbound được giữ nguyên.)')) return;
+      state.outboundOrders = (state.outboundOrders || []).filter(o => o.id !== id);
+      if (expandedOrderId === id) expandedOrderId = null;
+      await saveState();
+      renderCurrentTab();
+      renderOrderList();
+      showToast('Đã xóa đơn xuất.', 'warning');
+    }
+
+    /* Xuất PDF: mở hộp thoại in của trình duyệt -> chọn "Save as PDF / Lưu dưới dạng PDF" */
+    function isShortageOnPXK() {
+      try { return localStorage.getItem('pxkShowShortage') !== '0'; } catch (e) { return window.pxkShowShortage !== false; }
+    }
+
+    function setShortageOnPXK(on) {
+      window.pxkShowShortage = on;
+      try { localStorage.setItem('pxkShowShortage', on ? '1' : '0'); } catch (e) {}
+    }
+
+    function exportOrderPDF(id) {
+      const o = (state.outboundOrders || []).find(x => x.id === id);
+      if (!o) return;
+      const total = o.lines.reduce((s, l) => s + (Number(l.qtyPick) || 0), 0);
+      const COMPANY_LOGO = 'data:image/png;base64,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';
+
+      const html = `<!DOCTYPE html>
+<html lang="vi"><head><meta charset="UTF-8"><title>${escapeHtml(o.code)}</title>
+<style>
+  @page { size: A4 landscape; margin: 14mm; @bottom-right { content: "Trang " counter(page) " / " counter(pages); font-family: "Segoe UI", Arial, sans-serif; font-size: 10px; color: #475569; } }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, Helvetica, sans-serif; color: #0f172a; font-size: 12px; margin: 0; }
+  h1 { text-align: center; font-size: 20px; margin: 0 0 4px; letter-spacing: 1px; }
+  .head { position: relative; min-height: 56px; }
+  .head .logo { position: absolute; left: 0; top: 0; height: 56px; width: auto; }
+  .sub { text-align: center; color: #475569; margin-bottom: 14px; }
+  .meta { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 13px; }
+  .meta b { color: #0f172a; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td { word-wrap: break-word; overflow-wrap: anywhere; border: 1px solid #94a3b8; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #e2e8f0; font-size: 11.5px; }
+  td.num, th.num { text-align: right; }
+  tfoot td { font-weight: 700; background: #f1f5f9; }
+  tr { page-break-inside: avoid; }
+  .sign { margin-top: 28px; display: flex; justify-content: flex-end; page-break-inside: avoid; }
+  .sign .box { width: 220px; text-align: center; }
+  .sign .role { font-weight: 700; font-size: 13px; }
+  .sign .hint { color: #64748b; font-style: italic; font-size: 11px; }
+  .sign .space { height: 70px; }
+</style></head><body>
+  <div class="head">
+    <img class="logo" src="${COMPANY_LOGO}" alt="Vietstar Meiden" />
+    <h1>PHIẾU XUẤT KHO</h1>
+    <div class="sub">Outbound Order</div>
+  </div>
+  <div class="meta">
+    <div>Mã đơn: <b>${escapeHtml(o.code)}</b><br>Số DO: <b>${escapeHtml(o.doNo || '')}</b></div>
+    <div>Ngày giờ xuất: <b>${escapeHtml(fmtDateTime(o.exportedAt))}</b></div>
+  </div>
+  <table>
+    <colgroup>
+      <col style="width:13%"><col style="width:19%"><col style="width:19%"><col style="width:8%"><col style="width:8%"><col style="width:33%">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>Material</th>
+        <th>Material Description(EN)</th>
+        <th>Basic Mat.</th>
+        <th>Location</th>
+        <th class="num">Qty (Pick)</th>
+        <th>Remark</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${o.lines.map(l => `
+        <tr>
+          <td>${escapeHtml(l.material)}</td>
+          <td>${escapeHtml(l.description)}</td>
+          <td>${escapeHtml(l.basicMat)}</td>
+          <td>${escapeHtml(l.location)}</td>
+          <td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td>
+          <td>${escapeHtml(l.remark)}</td>
+        </tr>`).join('')}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="4" style="text-align:right">Tổng</td><td class="num">${total.toLocaleString()}</td><td></td></tr>
+    </tfoot>
+  </table>
+  ${isShortageOnPXK() && (o.shortages || []).length ? `
+  <div style="font-weight:700;margin:16px 0 6px">Theo dõi hàng thiếu</div>
+  <table>
+    <thead><tr><th>Material</th><th>Material Description(EN)</th><th class="num">Yêu cầu</th><th class="num">Đã pick</th><th class="num">Còn thiếu</th></tr></thead>
+    <tbody>
+      ${o.shortages.map(x => `
+        <tr>
+          <td>${escapeHtml(x.material)}</td>
+          <td>${escapeHtml(x.description)}</td>
+          <td class="num">${x.required.toLocaleString()}</td>
+          <td class="num">${x.picked.toLocaleString()}</td>
+          <td class="num"><b>${x.shortage.toLocaleString()}</b></td>
+        </tr>`).join('')}
+    </tbody>
+  </table>` : ''}
+  <div class="sign">
+    <div class="box">
+      <div class="role">Người pick hàng</div>
+      <div class="hint">(Ký, ghi rõ họ tên)</div>
+      <div class="space"></div>
+    </div>
+  </div>
+</body></html>`;
+
+      const iframe = document.createElement('iframe');
+      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+      document.body.appendChild(iframe);
+      const idoc = iframe.contentWindow.document;
+      idoc.open();
+      idoc.write(html);
+      idoc.close();
+
+      const prevTitle = document.title;
+      document.title = o.code; // tên file PDF mặc định
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        document.title = prevTitle;
+        setTimeout(() => iframe.remove(), 500);
+      };
+      iframe.contentWindow.onafterprint = cleanup;
+      setTimeout(() => {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+        setTimeout(cleanup, 120000);
+      }, 300);
+      showToast('Trong hộp thoại in, chọn "Lưu dưới dạng PDF" để tải file.', 'info');
+    }
+
+    /* Excel / CSV Template Download & Import */
+    function downloadTemplate(tab) {
+      let headers = [];
+      let sample = [];
+
+      if (tab === 'master') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.'];
+        sample = [];
+      } else if (tab === 'inventory') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty ( Sys )', 'Qty ( Act)', 'Remark'];
+        sample = [];
+      } else if (tab === 'outbound') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty (Pick)'];
+        sample = [];
+      } else if (tab === 'inbound') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Remark'];
+        sample = [];
+      }
+
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Template');
+      XLSX.writeFile(wb, `WMS_Template_${tab}.xlsx`);
+      showToast(`Đã tải file mẫu WMS_Template_${tab}.xlsx`, 'info');
+    }
+
+    /* Export current tab to Excel (.xlsx) — uses the same data/filters as the table on screen */
+    function getExportData(tab) {
+      let headers = [];
+      let rows = [];
+
+      if (tab === 'master') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.'];
+        rows = state.master
+          .filter(r => matchesSearch([r.material, r.description, r.basicMat]))
+          .map(r => [r.material, r.description, r.basicMat]);
+      } else if (tab === 'inventory') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty ( Sys )', 'Qty ( Act)', 'Remain (sys)', 'Remain (Act)', 'Remark'];
+        const pickIx = buildPickIndex();
+        rows = state.inventory.map(r => {
+          const picked = pickedFast(pickIx, r.material, r.location);
+          const qtySys = Number(r.qtySys) || 0;
+          const qtyAct = Number(r.qtyAct) || 0;
+          return { ...r, qtySys, qtyAct, remainSys: qtySys - picked, remainAct: qtyAct - picked };
+        }).filter(r => r.remainSys !== 0).filter(r => matchesSearch([
+          r.material, r.description, r.basicMat, r.location,
+          r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark
+        ])).map(r => [r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark]);
+      } else if (tab === 'outbound') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty (Pick)', 'Remark'];
+        rows = state.outbound.map(r => ({
+          ...r,
+          qtySys: getInventorySysQty(r.material, r.location),
+          qtyPick: Number(r.qtyPick) || 0
+        })).filter(r => matchesSearch([
+          r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyPick, r.remark
+        ])).map(r => [r.material, r.description, r.basicMat, r.location, r.qtyPick, r.remark]);
+      } else if (tab === 'inbound') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Remark', 'Ngày tạo'];
+        rows = state.inbound
+          .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.location, r.qty, r.remark, fmtDateTime(createdAtOf(r))]))
+          .map(r => [r.material, r.description, r.basicMat, r.location, Number(r.qty) || 0, r.remark, fmtDateTime(createdAtOf(r))]);
+      } else if (tab === 'transfer') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location form', 'Location to', 'Qty', 'Trạng thái', 'Ngày tạo'];
+        rows = state.transfer
+          .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.locFrom, r.locTo, r.qty, r.status, fmtDateTime(createdAtOf(r))]))
+          .map(r => [r.material, r.description, r.basicMat, r.locFrom, r.locTo, Number(r.qty) || 0, r.status || 'Pending', fmtDateTime(createdAtOf(r))]);
+      } else if (tab === 'putaway') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Trạng thái'];
+        rows = state.putaway
+          .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.location, r.status]))
+          .map(r => [r.material, r.description, r.basicMat, r.location, r.status || 'Pending']);
+      }
+
+      return { headers, rows };
+    }
+
+    function exportToExcel() {
+      try {
+        const { headers, rows } = getExportData(currentTab);
+        if (!rows.length) {
+          showToast('Không có dữ liệu để xuất ra Excel!', 'error');
+          return;
+        }
+
+        const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+        ws['!cols'] = headers.map((h, i) => {
+          const maxLen = Math.max(String(h).length, ...rows.map(r => String(r[i] ?? '').length));
+          return { wch: Math.min(Math.max(maxLen + 2, 10), 50) };
+        });
+
+        const sheetNames = {
+          master: 'Master data', inventory: 'Inventory', outbound: 'Outbound',
+          inbound: 'Inbound', transfer: 'Transfer', putaway: 'Putaway'
+        };
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, sheetNames[currentTab] || 'Data');
+
+        const d = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+        const fileName = `WMS_${currentTab}_${stamp}.xlsx`;
+
+        XLSX.writeFile(wb, fileName);
+        showToast(`Đã xuất ${rows.length} dòng ra ${fileName}`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Lỗi xuất file Excel!', 'error');
+      }
+    }
+
+    function triggerImport(tab) {
+      importTargetTab = tab;
+      const input = document.getElementById('fileInput');
+      input.value = '';
+      input.click();
+    }
+
+    function normalizeKey(k) {
+      return String(k || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function pickCol(rowObj, aliases) {
+      const entries = Object.entries(rowObj);
+      for (const alias of aliases) {
+        const target = normalizeKey(alias);
+        for (const [k, v] of entries) {
+          if (normalizeKey(k) === target) return v;
+        }
+      }
+      return '';
+    }
+
+    function handleFileImport(e) {
+      const file = e.target.files[0];
+      if (!file || !importTargetTab) return;
+
+      const reader = new FileReader();
+      reader.onload = async function (evt) {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+          if (!rows.length) {
+            showToast('File import không có dòng dữ liệu nào!', 'error');
+            return;
+          }
+
+          let importedCount = 0;
+
+          // Chỉ mục tra cứu nhanh (thay cho findIndex/find quét toàn bảng ở từng dòng import)
+          const masterMap = new Map();
+          state.master.forEach(m => { const k = normKey(m.material); if (!masterMap.has(k)) masterMap.set(k, m); });
+
+          if (importTargetTab === 'master') {
+            const masterIdx = new Map();
+            state.master.forEach(m => { const k = String(m.material).toUpperCase(); if (!masterIdx.has(k)) masterIdx.set(k, m); });
+            const newMasters = [];
+            rows.forEach(r => {
+              const material = String(pickCol(r, ['Material', 'Mat'])).trim().toUpperCase();
+              const description = String(pickCol(r, ['Material Description(EN)', 'Material Description', 'Description'])).trim();
+              const basicMat = String(pickCol(r, ['Basic Mat.', 'Basic Mat', 'BasicMaterial'])).trim();
+              if (!material) return;
+
+              const existing = masterIdx.get(material);
+              if (existing) {
+                Object.assign(existing, { material, description: description || existing.description, basicMat: basicMat || existing.basicMat });
+              } else {
+                const rec = { id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, material, description, basicMat };
+                masterIdx.set(material, rec);
+                newMasters.push(rec);
+              }
+              importedCount++;
+            });
+            state.master = newMasters.reverse().concat(state.master); // giữ thứ tự như unshift từng dòng
+          } else if (importTargetTab === 'inventory') {
+            const newInv = [];
+            rows.forEach(r => {
+              const material = String(pickCol(r, ['Material', 'Mat'])).trim().toUpperCase();
+              if (!material) return;
+              const m = masterMap.get(material) || null;
+              const description = String(pickCol(r, ['Material Description(EN)', 'Material Description', 'Description'])).trim() || m?.description || '';
+              const basicMat = String(pickCol(r, ['Basic Mat.', 'Basic Mat'])).trim() || m?.basicMat || '';
+              const location = String(pickCol(r, ['Location', 'Loc'])).trim();
+              const qtySys = Number(pickCol(r, ['Qty ( Sys )', 'Qty (Sys)', 'QtySys', 'Qty_Sys'])) || 0;
+              const qtyAct = Number(pickCol(r, ['Qty ( Act)', 'Qty (Act)', 'QtyAct', 'Qty_Act'])) || 0;
+              const remark = String(pickCol(r, ['Remark', 'Note'])).trim();
+
+              newInv.push({
+                id: `i_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                material, description, basicMat, location, qtySys, qtyAct, remark
+              });
+              importedCount++;
+            });
+            state.inventory = newInv.reverse().concat(state.inventory);
+          } else if (importTargetTab === 'inbound') {
+            const newInbound = [];
+            rows.forEach(r => {
+              const material = String(pickCol(r, ['Material', 'Mat'])).trim().toUpperCase();
+              if (!material) return;
+              const m = masterMap.get(material) || null;
+              const description = String(pickCol(r, ['Material Description(EN)', 'Material Description', 'Description'])).trim() || m?.description || '';
+              const basicMat = String(pickCol(r, ['Basic Mat.', 'Basic Mat'])).trim() || m?.basicMat || '';
+              const location = String(pickCol(r, ['Location', 'Loc'])).trim();
+              const qty = Number(pickCol(r, ['Qty', 'Quantity'])) || 0;
+              const remark = String(pickCol(r, ['Remark', 'Note'])).trim();
+
+              const newRecord = {
+                id: `i_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                createdAt: new Date().toISOString(),
+                material, description, basicMat, location, qty, remark
+              };
+              newInbound.push(newRecord);
+              syncInboundToInventory(newRecord); // giống logic thêm Inbound thủ công: tự cộng vào Inventory
+              importedCount++;
+            });
+            state.inbound = newInbound.reverse().concat(state.inbound);
+          } else if (importTargetTab === 'outbound') {
+            const newOut = [];
+            rows.forEach(r => {
+              const material = String(pickCol(r, ['Material', 'Mat'])).trim().toUpperCase();
+              if (!material) return;
+              const m = masterMap.get(material) || null;
+              const description = String(pickCol(r, ['Material Description(EN)', 'Material Description', 'Description'])).trim() || m?.description || '';
+              const basicMat = String(pickCol(r, ['Basic Mat.', 'Basic Mat'])).trim() || m?.basicMat || '';
+              const location = String(pickCol(r, ['Location', 'Loc'])).trim();
+              const qtyPick = Number(pickCol(r, ['Qty (Pick)', 'Qty(Pick)', 'QtyPick', 'Qty_Pick'])) || 0;
+
+              newOut.push({
+                id: `o_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                material, description, basicMat, location, qtyPick, remark: 'Imported'
+              });
+              importedCount++;
+            });
+            state.outbound = newOut.reverse().concat(state.outbound);
+          }
+
+          await saveState();
+          if (currentTab === importTargetTab) {
+            renderTableOnly();
+          } else {
+            switchTab(importTargetTab);
+          }
+          showToast(`Import thành công ${importedCount} dòng vào ${TAB_META[importTargetTab].title}!`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Lỗi đọc file Import. Vui lòng kiểm tra định dạng mẫu!', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    /* ===== Login / Logout (xác thực phía trình duyệt) ===== */
+    // Thêm tài khoản: thêm dòng { username, name, hash } — hash lấy bằng cách mở Console (F12) và chạy: await wmsHash('matkhau')
+    const AUTH_USERS = [
+      { username: 'admin', name: 'Administrator', hash: '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9' }   // mật khẩu mặc định: admin123
+    ];
+    const AUTH_SESSION_KEY = 'wms_session_user';
+
+    function sha256Fallback(str) {
+      const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+      const bytes = Array.from(new TextEncoder().encode(str));
+      const l = bytes.length * 8;
+      bytes.push(0x80);
+      while (bytes.length % 64 !== 56) bytes.push(0);
+      for (let i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (l >>> (i * 8)) & 255);
+      let h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+      const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+      for (let o = 0; o < bytes.length; o += 64) {
+        const w = new Array(64);
+        for (let i = 0; i < 16; i++) w[i] = (bytes[o+i*4] << 24) | (bytes[o+i*4+1] << 16) | (bytes[o+i*4+2] << 8) | bytes[o+i*4+3];
+        for (let i = 16; i < 64; i++) {
+          const s0 = rotr(w[i-15],7) ^ rotr(w[i-15],18) ^ (w[i-15] >>> 3);
+          const s1 = rotr(w[i-2],17) ^ rotr(w[i-2],19) ^ (w[i-2] >>> 10);
+          w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0;
+        }
+        let [a,b,c,d,e,f,g,hh] = h;
+        for (let i = 0; i < 64; i++) {
+          const S1 = rotr(e,6) ^ rotr(e,11) ^ rotr(e,25);
+          const ch = (e & f) ^ (~e & g);
+          const t1 = (hh + S1 + ch + K[i] + w[i]) | 0;
+          const S0 = rotr(a,2) ^ rotr(a,13) ^ rotr(a,22);
+          const mj = (a & b) ^ (a & c) ^ (b & c);
+          const t2 = (S0 + mj) | 0;
+          hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+        }
+        h = [h[0]+a|0,h[1]+b|0,h[2]+c|0,h[3]+d|0,h[4]+e|0,h[5]+f|0,h[6]+g|0,h[7]+hh|0];
+      }
+      return h.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+    }
+
+    async function wmsHash(text) {
+      try {
+        if (window.crypto && crypto.subtle) {
+          const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch (e) { /* dùng bản dự phòng */ }
+      return sha256Fallback(text);
+    }
+
+    function getSessionUser() {
+      try {
+        const u = localStorage.getItem(AUTH_SESSION_KEY);
+        return AUTH_USERS.find(x => x.username === u) || null;
+      } catch (e) { return null; }
+    }
+
+    function applyAuthUI(user) {
+      const overlay = document.getElementById('loginOverlay');
+      const chip = document.getElementById('userChip');
+      const btn = document.getElementById('logoutBtn');
+      if (user) {
+        document.getElementById('userNameLabel').textContent = user.name || user.username;
+        chip.title = user.name || user.username;
+        chip.style.display = ''; btn.style.display = '';
+        overlay.classList.add('hidden');
+      } else {
+        chip.style.display = 'none'; btn.style.display = 'none';
+        overlay.classList.remove('hidden');
+        setTimeout(() => document.getElementById('loginUser').focus(), 50);
+      }
+    }
+
+    function togglePassword() {
+      const input = document.getElementById('loginPass');
+      const icon = document.querySelector('#pwToggle i');
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      icon.className = show ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+      input.focus();
+    }
+
+    async function doLogin(e) {
+      if (e) e.preventDefault();
+      const username = document.getElementById('loginUser').value.trim().toLowerCase();
+      const pass = document.getElementById('loginPass').value;
+      const err = document.getElementById('loginErr');
+      const hash = await wmsHash(pass);
+      const user = AUTH_USERS.find(u => u.username.toLowerCase() === username && u.hash === hash);
+      if (!user) {
+        err.textContent = 'Sai tài khoản hoặc mật khẩu!';
+        document.getElementById('loginPass').value = '';
+        document.getElementById('loginPass').focus();
+        return false;
+      }
+      err.textContent = '';
+      try { localStorage.setItem(AUTH_SESSION_KEY, user.username); } catch (e2) {}
+      document.getElementById('loginPass').value = '';
+      document.getElementById('loginPass').type = 'password';
+      document.querySelector('#pwToggle i').className = 'fa-solid fa-eye';
+      applyAuthUI(user);
+      showToast(`Xin chào, ${user.name || user.username}!`, 'success');
+      return false;
+    }
+
+    function doLogout() {
+      try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (e) {}
+      document.getElementById('loginUser').value = '';
+      document.getElementById('loginPass').value = '';
+      document.getElementById('loginErr').textContent = '';
+      document.getElementById('loginPass').type = 'password';
+      document.querySelector('#pwToggle i').className = 'fa-solid fa-eye';
+      applyAuthUI(null);
+    }
+
+    applyAuthUI(getSessionUser());
+
+    // Init with IndexedDB
+    (async function initApp() {
+      state = await idbGetState();
+      renderBadgesAndKPI();
+      renderCurrentTab();
+    })();
+  </script>
+
+  <!-- ===== Bổ sung: Transfer nhiều mã cùng lúc ===== -->
+  <style>
+    #bulkTransferModal .ord-table { min-width: 860px; }
+    #bulkTransferModal .ord-table input, #bulkTransferModal .ord-table select { width: 100%; padding: 7px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+    #bulkTransferModal .ord-table td { vertical-align: top; }
+  </style>
+  <div class="modal-backdrop" id="bulkTransferModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-layer-group"></i> Transfer nhiều mã</h3>
+        <button class="modal-close" onclick="closeBulkTransfer()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="order-body">
+        <div class="order-head">
+          <div class="form-group">
+            <label>Location to chung (điền cho tất cả dòng)</label>
+            <input type="text" id="btCommonTo" placeholder="Có thể sửa riêng từng dòng" autocomplete="off" oninput="btSetAllTo(this.value)" />
+          </div>
+          <div class="form-group">
+            <label>Trạng thái</label>
+            <select id="btStatus"><option value="Pending">Pending</option><option value="Done">Done</option></select>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="ord-table">
+            <thead><tr><th style="width:36px">#</th><th style="width:28%">Material *</th><th>Location form *</th><th>Location to *</th><th style="width:150px">Qty *</th><th style="width:50px"></th></tr></thead>
+            <tbody id="btBody"></tbody>
+          </table>
+        </div>
+        <datalist id="btMaterialList"></datalist>
+        <button type="button" class="btn btn-outline btn-sm" style="margin-top:12px" onclick="btAddLine()"><i class="fa-solid fa-plus"></i> Thêm mã</button>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeBulkTransfer()">Hủy</button>
+        <button type="button" class="btn btn-primary" id="btSaveBtn" onclick="saveBulkTransfer()"><i class="fa-solid fa-floppy-disk"></i> Lưu tất cả</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    let btLines = [];
+    const btBlank = () => ({ material: '', matched: '', description: '', basicMat: '', locFrom: '', locTo: document.getElementById('btCommonTo').value, qty: '' });
+
+    function openBulkTransfer() {
+      const mats = getStockMaterials();
+      if (!mats.length) { showToast('Inventory hiện không có vật tư nào còn tồn kho!', 'error'); return; }
+      document.getElementById('btMaterialList').innerHTML = mats
+        .map(m => `<option value="${escapeHtml(m.material)}">${escapeHtml(m.description)} — tồn ${m.total.toLocaleString()}</option>`).join('');
+      document.getElementById('btCommonTo').value = '';
+      document.getElementById('btStatus').value = 'Pending';
+      btLines = [btBlank(), btBlank()];
+      btRender();
+      document.getElementById('bulkTransferModal').classList.add('open');
+    }
+    function closeBulkTransfer() { document.getElementById('bulkTransferModal').classList.remove('open'); }
+    function btAddLine() { btLines.push(btBlank()); btRender(); }
+    function btRemove(i) { btLines.splice(i, 1); if (!btLines.length) btLines.push(btBlank()); btRender(); }
+
+    function btLocOptions(l) {
+      const locs = l.matched ? getStockLocations(l.matched) : [];
+      return '<option value="">-- Chọn vị trí nguồn --</option>' + locs.map(x =>
+        `<option value="${escapeHtml(x.location)}" ${x.key === normKey(l.locFrom) ? 'selected' : ''}>${escapeHtml(x.location)} — tồn ${x.avail.toLocaleString()}</option>`).join('');
+    }
+
+    function btRender() {
+      document.getElementById('btBody').innerHTML = btLines.map((l, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><input list="btMaterialList" value="${escapeHtml(l.material)}" placeholder="Chọn vật tư còn tồn" oninput="btMaterial(${i}, this.value)" />
+            <div id="btDesc_${i}" style="font-size:11px;margin-top:3px;color:#64748b">${escapeHtml([l.description, l.basicMat].filter(Boolean).join(' | '))}</div></td>
+          <td><select id="btFrom_${i}" onchange="btLines[${i}].locFrom=this.value;btHints()">${btLocOptions(l)}</select></td>
+          <td><input id="btTo_${i}" value="${escapeHtml(l.locTo)}" placeholder="Vị trí đích" oninput="btLines[${i}].locTo=this.value" /></td>
+          <td><input type="number" step="any" min="0" value="${escapeHtml(l.qty)}" oninput="btLines[${i}].qty=this.value;btHints()" />
+            <div id="btHint_${i}" style="font-size:11px;margin-top:3px"></div></td>
+          <td><button type="button" class="btn btn-danger-ghost" onclick="btRemove(${i})" title="Xóa dòng"><i class="fa-solid fa-trash"></i></button></td>
+        </tr>`).join('');
+      btHints();
+    }
+
+    function btMaterial(i, val) {
+      const l = btLines[i];
+      const code = normKey(val);
+      const found = code ? getStockMaterials().find(m => normKey(m.material) === code) : null;
+      l.material = val;
+      l.matched = found ? code : '';
+      l.description = found ? found.description : '';
+      l.basicMat = found ? found.basicMat : '';
+      const locs = found ? getStockLocations(code) : [];
+      l.locFrom = locs.length === 1 ? locs[0].location : '';
+      document.getElementById(`btDesc_${i}`).textContent = [l.description, l.basicMat].filter(Boolean).join(' | ');
+      document.getElementById(`btFrom_${i}`).innerHTML = btLocOptions(l);
+      btHints();
+    }
+
+    function btSetAllTo(val) {
+      btLines.forEach((l, i) => { l.locTo = val; document.getElementById(`btTo_${i}`).value = val; });
+    }
+
+    /* Cộng dồn các dòng trùng Material + Location form */
+    function btHints() {
+      const used = {};
+      btLines.forEach((l, i) => {
+        const el = document.getElementById(`btHint_${i}`);
+        el.textContent = '';
+        if (!l.matched || !l.locFrom) return;
+        const e = getStockLocations(l.matched).find(x => x.key === normKey(l.locFrom));
+        if (!e) return;
+        const k = `${l.matched}|${e.key}`;
+        const left = e.avail - (used[k] || 0);
+        const qty = Number(l.qty) || 0;
+        used[k] = (used[k] || 0) + qty;
+        el.style.color = qty > left ? '#dc2626' : '#64748b';
+        el.textContent = qty > left ? `Vượt tồn (tối đa ${Math.max(left, 0).toLocaleString()})` : `Còn: ${left.toLocaleString()}`;
+      });
+    }
+
+    async function saveBulkTransfer() {
+      const status = document.getElementById('btStatus').value;
+      const lines = btLines.map((l, i) => ({ ...l, no: i + 1 })).filter(l => l.material.trim() || String(l.qty).trim());
+      if (!lines.length) { showToast('Chưa có mã nào để Transfer!', 'error'); return; }
+      const used = {};
+      const records = [];
+      const now = Date.now();
+      for (const l of lines) {
+        const fail = msg => showToast(`Dòng ${l.no}: ${msg}`, 'error');
+        if (!l.matched) return fail('Material không còn tồn kho trong Inventory!');
+        const e = getStockLocations(l.matched).find(x => x.key === normKey(l.locFrom));
+        if (!e) return fail('Location form phải là vị trí đang có tồn trong Inventory!');
+        if (!l.locTo.trim()) return fail('Chưa nhập Location to!');
+        const qty = Number(l.qty) || 0;
+        if (qty <= 0) return fail('Qty phải lớn hơn 0!');
+        const k = `${l.matched}|${e.key}`;
+        const left = e.avail - (used[k] || 0);
+        if (qty > left) return fail(`Qty vượt tồn: ${e.location} chỉ còn ${Math.max(left, 0).toLocaleString()}`);
+        used[k] = (used[k] || 0) + qty;
+        records.push({
+          id: `t_${now}_${Math.random().toString(36).slice(2, 6)}${l.no}`,
+          createdAt: new Date(now).toISOString(),
+          material: l.matched, description: l.description, basicMat: l.basicMat,
+          locFrom: e.location, locTo: l.locTo.trim(), qty, status
+        });
+      }
+      const btn = document.getElementById('btSaveBtn');
+      btn.disabled = true;
+      state.transfer.unshift(...records);
+      if (status === 'Done') records.forEach(applyTransferToInventory);
+      await saveState();
+      btn.disabled = false;
+      closeBulkTransfer();
+      renderTableOnly();
+      showToast(`Đã thêm ${records.length} dòng Transfer!`, 'success');
+    }
+
+    /* Chỉ hiện nút ở tab Transfer: gọi hàm gốc rồi bật/tắt nút */
+    const btOriginalRender = renderCurrentTab;
+    renderCurrentTab = function (...args) {
+      btOriginalRender.apply(this, args);
+      document.getElementById('bulkTransferBtn').style.display = currentTab === 'transfer' ? '' : 'none';
+    };
+  </script>
+
+  <!-- ===== Bổ sung: Trả hàng Outbound về Inventory ===== -->
+  <div class="modal-backdrop" id="returnModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-rotate-left"></i> Trả hàng về Inventory</h3>
+        <button class="modal-close" onclick="closeReturn()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="order-body">
+        <input type="text" id="rtSearch" placeholder="Tìm theo Material, mô tả, Location, mã đơn..." oninput="rtFilter(this.value)" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font:inherit;margin-bottom:10px" />
+        <div style="overflow-x:auto">
+          <table class="ord-table" style="min-width:780px">
+            <thead><tr><th>Material</th><th>Description</th><th>Location</th><th>Remark</th><th>Đang xuất</th><th style="width:130px">Qty trả</th><th style="width:80px"></th></tr></thead>
+            <tbody id="rtBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeReturn()">Hủy</button>
+        <button type="button" class="btn btn-primary" id="rtSaveBtn" onclick="saveReturn()"><i class="fa-solid fa-floppy-disk"></i> Xác nhận trả</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    function openReturn() {
+      const rows = state.outbound.filter(r => Number(r.qtyPick) > 0);
+      if (!rows.length) { showToast('Không có dòng Outbound nào để trả!', 'error'); return; }
+      document.getElementById('rtSearch').value = '';
+      document.getElementById('rtBody').innerHTML = rows.map(r => `
+        <tr data-id="${escapeHtml(r.id)}">
+          <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+          <td>${escapeHtml(r.description)}</td>
+          <td>${escapeHtml(r.location)}</td>
+          <td>${escapeHtml(r.remark)}</td>
+          <td>${Number(r.qtyPick).toLocaleString()}</td>
+          <td><input type="number" step="any" min="0" max="${Number(r.qtyPick)}" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px" /></td>
+          <td><button type="button" class="btn btn-outline btn-sm" onclick="this.closest('tr').querySelector('input').value=${Number(r.qtyPick)}">Tất cả</button></td>
+        </tr>`).join('');
+      document.getElementById('returnModal').classList.add('open');
+    }
+    function closeReturn() { document.getElementById('returnModal').classList.remove('open'); }
+    function rtFilter(v) {
+      const q = v.trim().toLowerCase();
+      document.querySelectorAll('#rtBody tr').forEach(tr => { tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+    }
+
+    async function saveReturn() {
+      const items = [];
+      for (const tr of document.querySelectorAll('#rtBody tr')) {
+        const input = tr.querySelector('input');
+        if (input.value === '' && !input.validity.badInput) continue;
+        const r = state.outbound.find(o => o.id === tr.dataset.id);
+        if (!r) continue;
+        const qty = Number(input.value);
+        const fail = msg => showToast(`${r.material} @ ${r.location}: ${msg}`, 'error');
+        if (!(qty > 0)) return fail('Qty trả phải lớn hơn 0!');
+        if (qty > Number(r.qtyPick)) return fail(`chỉ trả được tối đa ${Number(r.qtyPick).toLocaleString()}`);
+        if (!state.inventory.some(i => normKey(i.material) === normKey(r.material) && normKey(i.location) === normKey(r.location)))
+          return fail('vị trí này không còn dòng trong Inventory, hãy thêm lại dòng đó trước');
+        items.push({ r, qty });
+      }
+      if (!items.length) { showToast('Chưa nhập Qty trả cho dòng nào!', 'error'); return; }
+      if (!confirm(`Trả ${items.length} dòng về Inventory?`)) return;
+      const btn = document.getElementById('rtSaveBtn');
+      btn.disabled = true;
+      const at = new Date().toISOString();
+      items.forEach(({ r, qty }) => {
+        r.qtyPick = Number((Number(r.qtyPick) - qty).toFixed(6));
+        r.returns = [...(r.returns || []), { qty, at }];
+        r.remark = [r.remark, `Trả ${qty} (${fmtDateTime(at)})`].filter(Boolean).join('; ');
+      });
+      await saveState();
+      btn.disabled = false;
+      closeReturn();
+      renderCurrentTab();
+      showToast(`Đã trả ${items.length} dòng về Inventory`, 'success');
+    }
+
+    const rtOriginalRender = renderCurrentTab;
+    renderCurrentTab = function (...args) {
+      rtOriginalRender.apply(this, args);
+      document.getElementById('returnBtn').style.display = currentTab === 'outbound' ? '' : 'none';
+    };
+  </script>
+</body>
+</html>
