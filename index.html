@@ -757,6 +757,10 @@
     .ord-table input.qty { min-width: 80px; text-align: right; }
     .date-group-row { cursor: pointer; user-select: none; }
     .date-group-row:hover td { background: var(--slate-200); }
+    .date-group-row .dg-short { color: #dc2626; font-weight: 600; }
+    .date-group-row .dg-refill { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: #dcfce7; color: #15803d; font-weight: 600; font-size: 11.5px; }
+    .ord-short-ico { color: #dc2626; margin-right: 4px; }
+    .ord-short-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 700; vertical-align: middle; }
     .date-group-row .dg-chev { width: 14px; margin-right: 6px; transition: transform .15s; }
     .date-group-row td { background: var(--slate-100); color: var(--slate-800); font-weight: 700; font-size: 13px; padding: 9px 12px !important; border-bottom: 1px solid var(--slate-200); }
     .date-group-row td .dg-meta { font-weight: 500; color: var(--slate-500, #64748b); margin-left: 10px; font-size: 12px; }
@@ -807,28 +811,32 @@
     <!-- 6 Module Tabs -->
     <nav class="tabs-bar" role="tablist">
       <button class="tab-btn active" data-tab="master" onclick="switchTab('master')">
-        <i class="fa-solid fa-database"></i> Tag 1: Master data
+        <i class="fa-solid fa-database"></i> Master data
         <span class="tab-badge" id="badge-master">0</span>
       </button>
       <button class="tab-btn" data-tab="inventory" onclick="switchTab('inventory')">
-        <i class="fa-solid fa-warehouse"></i> Tag 2: Inventory
+        <i class="fa-solid fa-warehouse"></i> Inventory
         <span class="tab-badge" id="badge-inventory">0</span>
       </button>
       <button class="tab-btn" data-tab="outbound" onclick="switchTab('outbound')">
-        <i class="fa-solid fa-truck-ramp-box"></i> Tag 3: Outbound
+        <i class="fa-solid fa-truck-ramp-box"></i> Outbound
         <span class="tab-badge" id="badge-outbound">0</span>
       </button>
       <button class="tab-btn" data-tab="inbound" onclick="switchTab('inbound')">
-        <i class="fa-solid fa-dolly"></i> Tag 4: Inbound
+        <i class="fa-solid fa-dolly"></i> Inbound
         <span class="tab-badge" id="badge-inbound">0</span>
       </button>
       <button class="tab-btn" data-tab="transfer" onclick="switchTab('transfer')">
-        <i class="fa-solid fa-arrow-right-arrow-left"></i> Tag 5: Transfer
+        <i class="fa-solid fa-arrow-right-arrow-left"></i> Transfer
         <span class="tab-badge" id="badge-transfer">0</span>
       </button>
       <button class="tab-btn" data-tab="putaway" onclick="switchTab('putaway')">
-        <i class="fa-solid fa-pallet"></i> Tag 6: Putaway
+        <i class="fa-solid fa-pallet"></i> Putaway
         <span class="tab-badge" id="badge-putaway">0</span>
+      </button>
+      <button class="tab-btn" data-tab="alert" onclick="switchTab('alert')">
+        <i class="fa-solid fa-bell"></i> Cảnh báo vật tư
+        <span class="tab-badge" id="badge-alert">0</span>
       </button>
     </nav>
 
@@ -836,7 +844,7 @@
     <section class="panel">
       <div class="panel-header">
         <div class="panel-title-group">
-          <h2 id="panelTitle"><i class="fa-solid fa-database"></i> Tag 1: Master data</h2>
+          <h2 id="panelTitle"><i class="fa-solid fa-database"></i> Master data</h2>
           <p id="panelDesc" style="display:none">Danh mục vật tư chuẩn và hỗ trợ Import theo mẫu.</p>
         </div>
         <div class="toolbar">
@@ -851,15 +859,15 @@
           <span id="importControls"></span>
           <span id="outboundControls"></span>
 
-          <button class="btn btn-outline" onclick="exportToExcel()" title="Xuất dữ liệu tab hiện tại ra Excel">
-            <i class="fa-solid fa-file-excel"></i> Xuất Excel
+          <button class="btn btn-outline" onclick="exportToExcel()" title="Xuất Excel" aria-label="Xuất Excel">
+            <i class="fa-solid fa-file-excel"></i>
           </button>
 
-          <button class="btn btn-success" id="returnBtn" onclick="openReturn()" style="display:none"><i class="fa-solid fa-rotate-left"></i> Trả hàng</button>
-          <button class="btn btn-success" id="bulkTransferBtn" onclick="openBulkTransfer()" style="display:none"><i class="fa-solid fa-layer-group"></i> Transfer nhiều mã</button>
+          <button class="btn btn-success" id="returnBtn" onclick="openReturn()" style="display:none" title="Trả hàng" aria-label="Trả hàng"><i class="fa-solid fa-rotate-left"></i></button>
+          <button class="btn btn-success" id="bulkTransferBtn" onclick="openBulkTransfer()" style="display:none" title="Transfer nhiều mã" aria-label="Transfer nhiều mã"><i class="fa-solid fa-layer-group"></i></button>
 
-          <button class="btn btn-primary" id="addRowBtn" onclick="openAddModal()">
-            <i class="fa-solid fa-plus"></i> Thêm dòng
+          <button class="btn btn-primary" id="addRowBtn" onclick="openAddModal()" title="Thêm dòng" aria-label="Thêm dòng">
+            <i class="fa-solid fa-plus"></i>
           </button>
         </div>
       </div>
@@ -1313,44 +1321,45 @@
 
     const TAB_META = {
       master: {
-        title: 'Tag 1: Master data',
+        title: 'Master data',
         icon: 'fa-database',
         desc: 'Danh mục vật tư chuẩn — hỗ trợ Import dữ liệu theo mẫu 3 cột.',
         importable: true,
         templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.']
       },
       inventory: {
-        title: 'Tag 2: Inventory',
+        title: 'Inventory',
         icon: 'fa-warehouse',
         desc: 'Theo dõi tồn kho hệ thống & thực tế, tự động tính Remain (sys) và Remain (Act) sau Outbound.',
         importable: true,
         templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty ( Sys )', 'Qty ( Act)', 'Remark']
       },
       outbound: {
-        title: 'Tag 3: Outbound',
+        title: 'Outbound',
         icon: 'fa-truck-ramp-box',
         desc: 'Qty ( Sys ) tự động lấy từ Inventory; hỗ trợ Import theo mẫu 5 cột.',
         importable: true,
         templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty (Pick)']
       },
       inbound: {
-        title: 'Tag 4: Inbound',
+        title: 'Inbound',
         icon: 'fa-dolly',
         desc: 'Tiếp nhận hàng nhập kho theo vị trí, số lượng và ghi chú — hỗ trợ Import theo mẫu 6 cột.',
         importable: true,
         templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Remark']
       },
       transfer: {
-        title: 'Tag 5: Transfer',
+        title: 'Transfer',
         icon: 'fa-arrow-right-arrow-left',
         desc: 'Điều chuyển vị trí hàng hóa từ Location from sang Location to.',
         importable: false
       },
       putaway: {
-        title: 'Tag 6: Putaway',
+        title: 'Putaway',
         icon: 'fa-pallet',
         desc: 'Cất hàng hóa vào vị trí lưu trữ (Location) trên kệ.',
-        importable: false
+        importable: true,
+        templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Trạng thái']
       }
     };
 
@@ -1364,11 +1373,11 @@
 
       if (meta.importable && currentTab !== 'outbound') {
         importControls.innerHTML = `
-          <button class="btn btn-outline" onclick="downloadTemplate('${currentTab}')">
-            <i class="fa-solid fa-file-arrow-down"></i> Tải mẫu Import
+          <button class="btn btn-outline" onclick="downloadTemplate('${currentTab}')" title="Tải mẫu Import" aria-label="Tải mẫu Import">
+            <i class="fa-solid fa-file-arrow-down"></i>
           </button>
-          <button class="btn btn-success" onclick="triggerImport('${currentTab}')">
-            <i class="fa-solid fa-file-import"></i> Import Data
+          <button class="btn btn-success" onclick="triggerImport('${currentTab}')" title="Import Data" aria-label="Import Data">
+            <i class="fa-solid fa-file-import"></i>
           </button>
         `;
         templateBanner.innerHTML = '';
@@ -1380,11 +1389,11 @@
       document.getElementById('addRowBtn').style.display = currentTab === 'outbound' ? 'none' : '';
 
       document.getElementById('outboundControls').innerHTML = currentTab === 'outbound' ? `
-        <button class="btn btn-outline" onclick="openOrderListModal()">
-          <i class="fa-solid fa-list-check"></i> Đơn hàng xuất (${(state.outboundOrders || []).length})
+        <button class="btn btn-outline" onclick="openOrderListModal()" title="Đơn hàng xuất" aria-label="Đơn hàng xuất">
+          <i class="fa-solid fa-list-check"></i> (${(state.outboundOrders || []).length})
         </button>
-        <button class="btn btn-success" onclick="openOrderModal()">
-          <i class="fa-solid fa-file-circle-plus"></i> Tạo đơn xuất
+        <button class="btn btn-success" onclick="openOrderModal()" title="Tạo đơn xuất" aria-label="Tạo đơn xuất">
+          <i class="fa-solid fa-file-circle-plus"></i>
         </button>
       ` : '';
 
@@ -1551,7 +1560,15 @@
         tbody.innerHTML = groupByDate(rows, r => orderDateMap[r.orderId]).map(([key, list]) => {
           const totalPick = list.reduce((sum, r) => sum + r.qtyPick, 0);
           const isOpen = !!searchQuery || openOutboundDates.has(key);
-          return dateHeaderHtml('outbound', key, 8, isOpen, `${list.length} dòng · Tổng Qty (Pick): ${totalPick.toLocaleString()}`)
+          // [Hiển thị] Số đơn pick thiếu trong ngày + thông báo đã có tồn để pick bù (chỉ đọc dữ liệu, không đổi logic)
+          const dayOrders = (state.outboundOrders || []).filter(o => dateKeyOf(o.exportedAt) === key);
+          const shortOrders = dayOrders.filter(o => (o.shortages || []).some(x => x.shortage > 0));
+          const refillOrders = shortOrders.filter(o => canPickShortage(o));
+          const shortBadge = shortOrders.length
+            ? ` · <span class="dg-short"><i class="fa-solid fa-triangle-exclamation"></i> ${shortOrders.length} đơn pick thiếu</span>`
+              + (refillOrders.length ? ` <span class="dg-refill"><i class="fa-solid fa-circle-check"></i> Đã có tồn để pick bù (${refillOrders.length} đơn)</span>` : '')
+            : '';
+          return dateHeaderHtml('outbound', key, 8, isOpen, `${list.length} dòng · Tổng Qty (Pick): ${totalPick.toLocaleString()}${shortBadge}`)
             + (isOpen ? list.map(r => outRowHtml(r, seq++)).join('') : '');
         }).join('');
       }
@@ -1643,14 +1660,15 @@
             <th>Material Description(EN)</th>
             <th>Basic Mat.</th>
             <th>Location</th>
+            <th class="num">Qty</th>
             <th>Trạng thái</th>
             <th style="width:130px">Thao tác</th>
           </tr>
         `;
         const rows = state.putaway.filter(r => matchesSearch([
-          r.material, r.description, r.basicMat, r.location, r.status
+          r.material, r.description, r.basicMat, r.location, r.qty, r.status
         ]));
-        if (!rows.length) return renderEmpty(tbody, 7);
+        if (!rows.length) return renderEmpty(tbody, 8);
         tbody.innerHTML = paginate(rows).map((r, idx) => `
           <tr>
             <td>${idx + 1 + pageOffset}</td>
@@ -1658,6 +1676,7 @@
             <td>${escapeHtml(r.description)}</td>
             <td>${escapeHtml(r.basicMat)}</td>
             <td><span class="loc-badge"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(r.location)}</span></td>
+            <td class="num">${(Number(r.qty) || 0).toLocaleString()}</td>
             <td>
               <span class="status-tag ${r.status === 'Done' ? 'status-done' : 'status-pending'}">
                 <i class="fa-solid ${r.status === 'Done' ? 'fa-check' : 'fa-clock'}"></i> ${escapeHtml(r.status || 'Pending')}
@@ -1832,6 +1851,10 @@
             <input type="text" name="location" value="${escapeHtml(d.location || '')}" required />
           </div>
           <div class="form-group">
+            <label>Qty * (nhập vào Inbound khi chuyển sang Done)</label>
+            <input type="number" step="any" min="0" name="qty" value="${d.qty ?? 0}" required />
+          </div>
+          <div class="form-group">
             <label>Trạng thái</label>
             <select name="status">
               <option value="Pending" ${d.status !== 'Done' ? 'selected' : ''}>Pending</option>
@@ -1957,18 +1980,27 @@
         }
       }
 
+      if (currentTab === 'putaway') {
+        const prevP = editingId ? state.putaway.find(r => r.id === editingId) : null;
+        if (data.status === 'Done' && !(prevP && prevP.status === 'Done') && !(data.qty > 0)) {
+          showToast('Putaway cần Qty lớn hơn 0 để chuyển sang Done và nhập vào Inbound!', 'error'); return;
+        }
+      }
+
       if (editingId) {
         const idx = state[currentTab].findIndex(r => r.id === editingId);
         if (idx !== -1) {
           const wasDone = state[currentTab][idx].status === 'Done';
           state[currentTab][idx] = { ...state[currentTab][idx], ...data };
           if (currentTab === 'transfer' && !wasDone && data.status === 'Done') applyTransferToInventory(state.transfer[idx]);
+          if (currentTab === 'putaway' && !wasDone && data.status === 'Done') pushPutawayToInbound(state.putaway[idx]);
         }
         showToast('Đã cập nhật bản ghi!', 'success');
       } else {
         const newRecord = { id: `${currentTab[0]}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...((currentTab === 'inbound' || currentTab === 'transfer') ? { createdAt: new Date().toISOString() } : {}), ...data };
         state[currentTab].unshift(newRecord);
         if (currentTab === 'transfer' && newRecord.status === 'Done') applyTransferToInventory(newRecord);
+        if (currentTab === 'putaway' && newRecord.status === 'Done') pushPutawayToInbound(newRecord);
 
         // Nếu thêm Inbound mới, tự động cộng vào Inventory
         if (currentTab === 'inbound') {
@@ -2075,13 +2107,39 @@
       showToast(`Đã hoàn tất Transfer ${tr.material.trim().toUpperCase()} (${qty}) ${tr.locFrom} -> ${tr.locTo}, Inventory đã cập nhật`, 'success');
     }
 
+    /* Putaway Pending: chưa nhập Inbound. Khi chuyển sang Done: tạo 1 dòng Inbound (và cộng Inventory như mọi dòng Inbound mới) */
+    function pushPutawayToInbound(p) {
+      if (!p || p.inboundId) return false;
+      const qty = Number(p.qty) || 0;
+      if (qty <= 0) return false;
+      const rec = {
+        id: `i_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: new Date().toISOString(),
+        material: String(p.material || '').trim().toUpperCase(),
+        description: p.description || '',
+        basicMat: p.basicMat || '',
+        location: p.location || '',
+        qty,
+        remark: ''
+      };
+      state.inbound.unshift(rec);
+      syncInboundToInventory(rec);
+      p.inboundId = rec.id;
+      return true;
+    }
+
     async function completePutaway(id) {
       const p = state.putaway.find(r => r.id === id);
-      if (!p) return;
+      if (!p || p.status === 'Done') return;
+      if (!(Number(p.qty) > 0)) {
+        showToast('Putaway chưa có Qty! Bấm Sửa để nhập Qty trước khi hoàn tất.', 'error');
+        return;
+      }
       p.status = 'Done';
+      pushPutawayToInbound(p);
       await saveState();
       renderTableOnly();
-      showToast(`Đã hoàn tất Putaway ${p.material} tại ${p.location}`, 'success');
+      showToast(`Đã hoàn tất Putaway ${p.material} tại ${p.location}, đã nhập vào Inbound`, 'success');
     }
 
     async function deleteRow(id) {
@@ -2468,13 +2526,13 @@
           </thead>
           <tbody>
             ${groupByDate(sorted, o => o.exportedAt).map(([key, dayOrders]) => `
-              ${dateHeaderHtml('orders', key, 5, openOrderDates.has(key), `${dayOrders.length} đơn`)}
+              ${dateHeaderHtml('orders', key, 5, openOrderDates.has(key), `${dayOrders.length} đơn${(() => { const n = dayOrders.filter(isOrderShort).length; return n ? ` · <span class="dg-short"><i class="fa-solid fa-triangle-exclamation"></i> ${n} đơn pick thiếu</span>` : ''; })()}`)}
               ${!openOrderDates.has(key) ? '' : dayOrders.map(o => {
               const total = o.lines.reduce((s, l) => s + (Number(l.qtyPick) || 0), 0);
               const open = expandedOrderId === o.id;
               return `
                 <tr>
-                  <td><span class="code-badge">${escapeHtml(o.code)}</span>${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: <b>${escapeHtml(o.doNo)}</b></div>` : ''}</td>
+                  <td>${isOrderShort(o) ? `<i class="fa-solid fa-triangle-exclamation ord-short-ico" title="Đơn đang pick thiếu"></i> ` : ''}<span class="code-badge">${escapeHtml(o.code)}</span>${isOrderShort(o) ? `<span class="ord-short-tag">THIẾU</span>` : ''}${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: <b>${escapeHtml(o.doNo)}</b></div>` : ''}</td>
                   <td>${escapeHtml(fmtDateTime(o.exportedAt))}</td>
                   <td class="num">${o.lines.length}</td>
                   <td class="num">${total.toLocaleString()}</td>
@@ -2509,6 +2567,11 @@
           </tbody>
         </table>
       `;
+    }
+
+    /* [Hiển thị] Đơn đang pick thiếu: chỉ đọc dữ liệu, không đổi logic */
+    function isOrderShort(o) {
+      return (o.shortages || []).some(x => x.shortage > 0);
     }
 
     /* Pick bù: chỉ hiện nút khi đơn còn thiếu và vật tư đã có tồn lại */
@@ -2725,6 +2788,9 @@
       } else if (tab === 'inbound') {
         headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Remark'];
         sample = [];
+      } else if (tab === 'putaway') {
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Trạng thái'];
+        sample = [];
       }
 
       const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
@@ -2776,10 +2842,10 @@
           .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.locFrom, r.locTo, r.qty, r.status, fmtDateTime(createdAtOf(r))]))
           .map(r => [r.material, r.description, r.basicMat, r.locFrom, r.locTo, Number(r.qty) || 0, r.status || 'Pending', fmtDateTime(createdAtOf(r))]);
       } else if (tab === 'putaway') {
-        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Trạng thái'];
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Trạng thái'];
         rows = state.putaway
-          .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.location, r.status]))
-          .map(r => [r.material, r.description, r.basicMat, r.location, r.status || 'Pending']);
+          .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.location, r.qty, r.status]))
+          .map(r => [r.material, r.description, r.basicMat, r.location, Number(r.qty) || 0, r.status || 'Pending']);
       }
 
       return { headers, rows };
@@ -2945,6 +3011,30 @@
               importedCount++;
             });
             state.outbound = newOut.reverse().concat(state.outbound);
+          } else if (importTargetTab === 'putaway') {
+            const newPut = [];
+            let forcedPending = 0;
+            rows.forEach(r => {
+              const material = String(pickCol(r, ['Material', 'Mat'])).trim().toUpperCase();
+              if (!material) return;
+              const m = masterMap.get(material) || null;
+              const description = String(pickCol(r, ['Material Description(EN)', 'Material Description', 'Description'])).trim() || m?.description || '';
+              const basicMat = String(pickCol(r, ['Basic Mat.', 'Basic Mat'])).trim() || m?.basicMat || '';
+              const location = String(pickCol(r, ['Location', 'Loc'])).trim();
+              const qty = Number(pickCol(r, ['Qty', 'Quantity'])) || 0;
+              let status = String(pickCol(r, ['Trạng thái', 'Trang thai', 'Status'])).trim().toLowerCase() === 'done' ? 'Done' : 'Pending';
+              if (status === 'Done' && qty <= 0) { status = 'Pending'; forcedPending++; } // Done cần Qty > 0 để nhập Inbound
+
+              const rec = {
+                id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                material, description, basicMat, location, qty, status
+              };
+              if (status === 'Done') pushPutawayToInbound(rec); // giống logic chuyển Done thủ công: nhập vào Inbound
+              newPut.push(rec);
+              importedCount++;
+            });
+            state.putaway = newPut.reverse().concat(state.putaway);
+            if (forcedPending) showToast(`${forcedPending} dòng Done không có Qty > 0 nên được nhập ở trạng thái Pending.`, 'warning');
           }
 
           await saveState();
@@ -3111,7 +3201,7 @@
         </div>
         <div style="overflow-x:auto">
           <table class="ord-table">
-            <thead><tr><th style="width:36px">#</th><th style="width:28%">Material *</th><th>Location form *</th><th>Location to *</th><th style="width:150px">Qty *</th><th style="width:50px"></th></tr></thead>
+            <thead><tr><th style="width:36px">#</th><th style="width:28%">Material *</th><th>Location form *</th><th>Location to *</th><th style="width:150px">Qty *</th><th style="width:92px"></th></tr></thead>
             <tbody id="btBody"></tbody>
           </table>
         </div>
@@ -3157,9 +3247,11 @@
             <div id="btDesc_${i}" style="font-size:11px;margin-top:3px;color:#64748b">${escapeHtml([l.description, l.basicMat].filter(Boolean).join(' | '))}</div></td>
           <td><select id="btFrom_${i}" onchange="btLines[${i}].locFrom=this.value;btHints()">${btLocOptions(l)}</select></td>
           <td><input id="btTo_${i}" value="${escapeHtml(l.locTo)}" placeholder="Vị trí đích" oninput="btLines[${i}].locTo=this.value" /></td>
-          <td><input type="number" step="any" min="0" value="${escapeHtml(l.qty)}" oninput="btLines[${i}].qty=this.value;btHints()" />
+          <td><input id="btQty_${i}" type="number" step="any" min="0" value="${escapeHtml(l.qty)}" oninput="btLines[${i}].qty=this.value;btHints()" />
             <div id="btHint_${i}" style="font-size:11px;margin-top:3px"></div></td>
-          <td><button type="button" class="btn btn-danger-ghost" onclick="btRemove(${i})" title="Xóa dòng"><i class="fa-solid fa-trash"></i></button></td>
+          <td style="white-space:nowrap">
+            <button type="button" class="btn btn-outline btn-sm" onclick="btFillRowQty(${i})" title="Chuyển tất cả số lượng" aria-label="Chuyển tất cả số lượng"><i class="fa-solid fa-boxes-stacked"></i></button>
+            <button type="button" class="btn btn-danger-ghost" onclick="btRemove(${i})" title="Xóa dòng"><i class="fa-solid fa-trash"></i></button></td>
         </tr>`).join('');
       btHints();
     }
@@ -3181,6 +3273,25 @@
 
     function btSetAllTo(val) {
       btLines.forEach((l, i) => { l.locTo = val; document.getElementById(`btTo_${i}`).value = val; });
+    }
+
+    /* Điền toàn bộ số lượng tồn của dòng i vào Qty (trừ phần các dòng khác cùng Material + Location form đã nhập) */
+    function btFillRowQty(i) {
+      const l = btLines[i];
+      const e = l.matched && l.locFrom ? getStockLocations(l.matched).find(x => x.key === normKey(l.locFrom)) : null;
+      if (!e) { showToast(`Dòng ${i + 1}: hãy chọn Material và Location form trước!`, 'warning'); return; }
+      const k = `${l.matched}|${e.key}`;
+      let usedByOthers = 0;
+      btLines.forEach((o, j) => {
+        if (j === i || !o.matched || !o.locFrom) return;
+        const oe = getStockLocations(o.matched).find(x => x.key === normKey(o.locFrom));
+        if (oe && `${o.matched}|${oe.key}` === k) usedByOthers += Number(o.qty) || 0;
+      });
+      const left = Math.round((e.avail - usedByOthers) * 1e6) / 1e6;
+      if (left <= 0) { showToast(`Dòng ${i + 1}: vị trí này đã hết tồn để chuyển!`, 'warning'); return; }
+      l.qty = String(left);
+      document.getElementById(`btQty_${i}`).value = l.qty;
+      btHints();
     }
 
     /* Cộng dồn các dòng trùng Material + Location form */
@@ -3329,5 +3440,532 @@
       document.getElementById('returnBtn').style.display = currentTab === 'outbound' ? '' : 'none';
     };
   </script>
+
+  <!-- ===== Bổ sung: Tag 7 – Cảnh báo vật tư (đỏ / vàng / xanh) ===== -->
+  <style>
+    .tab-badge.alert-red { background: #dc2626 !important; color: #fff !important; }
+    .al-bar { position: relative; height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; min-width: 90px; }
+    .al-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
+    .al-tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .al-red { background: #fee2e2; color: #b91c1c; }
+    .al-yellow { background: #fef9c3; color: #a16207; }
+    .al-green { background: #dcfce7; color: #15803d; }
+    .al-fill-red { background: #dc2626; } .al-fill-yellow { background: #eab308; } .al-fill-green { background: #16a34a; }
+    .al-hot { color: #dc2626; font-weight: 700; }
+    .al-toolbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 10px 14px; font-size: 13px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+    .al-toolbar label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .al-toolbar input[type=checkbox] { width: auto; min-width: 0; }
+    .al-legend span { margin-right: 10px; white-space: nowrap; }
+    tr.al-row-red td { background: #fff7f7; }
+  </style>
+  <script>
+    /* Ngưỡng cảnh báo theo % tồn còn lại (dễ chỉnh):
+       < 50%  : ĐỎ   (gồm mức 30–40% và thấp hơn)
+       50–<90%: VÀNG (gồm mức 50–80%)
+       >= 90% : XANH (gồm mức 90–100%) */
+    const ALERT_RED_BELOW = 50, ALERT_GREEN_FROM = 90;
+    let alertOnlyHighFreq = true;
+    const alertNotified = new Set();
+
+    TAB_META.alert = {
+      title: 'Cảnh báo vật tư',
+      icon: 'fa-bell',
+      desc: 'Cảnh báo vật tư xuất tần suất cao dựa trên Outbound và tồn kho.',
+      importable: false
+    };
+
+    /* Tính cảnh báo: chỉ đọc state, không sửa dữ liệu */
+    function computeMaterialAlerts() {
+      const sysBy = new Map(), freq = new Map(), picked = new Map();
+      state.inventory.forEach(r => {
+        const k = normKey(r.material); if (!k) return;
+        const e = sysBy.get(k) || { material: r.material, description: r.description, basicMat: r.basicMat, sys: 0 };
+        e.sys += Number(r.qtySys) || 0;
+        sysBy.set(k, e);
+      });
+      state.outbound.forEach(o => {
+        const k = normKey(o.material); if (!k) return;
+        freq.set(k, (freq.get(k) || 0) + 1);
+        picked.set(k, (picked.get(k) || 0) + (Number(o.qtyPick) || 0));
+      });
+      const avgFreq = freq.size ? [...freq.values()].reduce((a, b) => a + b, 0) / freq.size : 0;
+      const out = [];
+      sysBy.forEach((e, k) => {
+        if (!(e.sys > 0) || !freq.has(k)) return;
+        const pk = picked.get(k) || 0;
+        const remain = e.sys - pk;
+        const pct = Math.max(0, Math.min(100, remain / e.sys * 100));
+        const level = pct < ALERT_RED_BELOW ? 'red' : pct < ALERT_GREEN_FROM ? 'yellow' : 'green';
+        out.push({ ...e, freq: freq.get(k), picked: pk, remain, pct, level, high: freq.get(k) >= avgFreq });
+      });
+      const rank = { red: 0, yellow: 1, green: 2 };
+      out.sort((a, b) => rank[a.level] - rank[b.level] || a.pct - b.pct || b.freq - a.freq);
+      return out;
+    }
+
+    const alLabel = { red: ['fa-triangle-exclamation', 'ĐỎ – Cần đặt vật tư'], yellow: ['fa-circle-exclamation', 'VÀNG – Theo dõi'], green: ['fa-circle-check', 'XANH – Ổn định'] };
+    const fmtPct = v => (Math.round(v * 10) / 10).toLocaleString();
+    const alFiltered = () => computeMaterialAlerts()
+      .filter(r => !alertOnlyHighFreq || r.high)
+      .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.freq, r.remain, fmtPct(r.pct), alLabel[r.level][1]]));
+
+    /* Hiển thị tab */
+    const alOriginalRenderTable = renderTableOnly;
+    renderTableOnly = function (...args) {
+      if (currentTab !== 'alert') return alOriginalRenderTable.apply(this, args);
+      const thead = document.getElementById('tableHead'), tbody = document.getElementById('tableBody');
+      document.getElementById('pager').innerHTML = '';
+      thead.innerHTML = `<tr>
+        <th style="width:48px">#</th><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th>
+        <th class="num">Tần suất xuất (lần)</th><th class="num">Tổng đã xuất</th><th class="num">Qty (Sys) tổng</th>
+        <th class="num">Tồn còn lại</th><th style="min-width:150px">% Tồn</th><th>Cảnh báo</th></tr>`;
+      const rows = alFiltered();
+      if (!rows.length) return renderEmpty(tbody, 10);
+      tbody.innerHTML = rows.map((r, i) => `
+        <tr class="${r.level === 'red' ? 'al-row-red' : ''}">
+          <td>${i + 1}</td>
+          <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+          <td>${escapeHtml(r.description)}</td>
+          <td>${escapeHtml(r.basicMat)}</td>
+          <td class="num ${r.high ? 'al-hot' : ''}">${r.high ? '<i class="fa-solid fa-fire"></i> ' : ''}${r.freq.toLocaleString()}</td>
+          <td class="num">${r.picked.toLocaleString()}</td>
+          <td class="num">${r.sys.toLocaleString()}</td>
+          <td class="num"><b>${r.remain.toLocaleString()}</b></td>
+          <td><div class="al-bar"><i class="al-fill-${r.level}" style="width:${r.pct}%"></i></div><div style="font-size:12px;margin-top:3px;font-weight:700">${fmtPct(r.pct)}%</div></td>
+          <td><span class="al-tag al-${r.level}"><i class="fa-solid ${alLabel[r.level][0]}"></i> ${alLabel[r.level][1]}</span></td>
+        </tr>`).join('');
+    };
+
+    /* Thanh điều khiển + chú giải, ẩn nút Thêm dòng ở tab này */
+    const alOriginalRenderCurrent = renderCurrentTab;
+    renderCurrentTab = function (...args) {
+      alOriginalRenderCurrent.apply(this, args);
+      const isAlert = currentTab === 'alert';
+      if (isAlert) document.getElementById('addRowBtn').style.display = 'none';
+      document.getElementById('templateBanner').innerHTML = isAlert ? `
+        <div class="al-toolbar">
+          <label><input type="checkbox" ${alertOnlyHighFreq ? 'checked' : ''} onchange="alertOnlyHighFreq=this.checked;renderTableOnly()" /> Chỉ hiện vật tư xuất tần suất cao (≥ mức trung bình)</label>
+          <button class="btn btn-outline btn-sm" onclick="enableAlertPush()" title="Bật thông báo đẩy" aria-label="Bật thông báo đẩy"><i class="fa-solid fa-bell"></i></button>
+          <span class="al-legend">
+            <span><span class="al-tag al-red">ĐỎ</span> tồn &lt; ${ALERT_RED_BELOW}%</span>
+            <span><span class="al-tag al-yellow">VÀNG</span> ${ALERT_RED_BELOW}–&lt;${ALERT_GREEN_FROM}%</span>
+            <span><span class="al-tag al-green">XANH</span> ≥ ${ALERT_GREEN_FROM}%</span>
+          </span>
+        </div>` : '';
+    };
+
+    /* Xuất Excel cho tab Cảnh báo */
+    const alOriginalGetExport = getExportData;
+    getExportData = function (tab) {
+      if (tab !== 'alert') return alOriginalGetExport.apply(this, arguments);
+      const headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Tần suất xuất', 'Tổng đã xuất', 'Qty (Sys) tổng', 'Tồn còn lại', '% Tồn', 'Cảnh báo'];
+      const rows = alFiltered().map(r => [r.material, r.description, r.basicMat, r.freq, r.picked, r.sys, r.remain, Number(fmtPct(r.pct).replace(/,/g, '')), alLabel[r.level][1]]);
+      return { headers, rows };
+    };
+
+    /* Thông báo đẩy: toast hiển thị lâu hơn + Notification của trình duyệt (nếu đã cho phép) */
+    function enableAlertPush() {
+      if (!('Notification' in window)) { showToast('Trình duyệt không hỗ trợ thông báo đẩy.', 'error'); return; }
+      Notification.requestPermission().then(p => {
+        showToast(p === 'granted' ? 'Đã bật thông báo đẩy cảnh báo vật tư.' : 'Thông báo đẩy chưa được cho phép.', p === 'granted' ? 'success' : 'warning');
+        if (p === 'granted') { alertNotified.clear(); checkLowStockAlerts(); }
+      });
+    }
+
+    function alertToast(message) {
+      const c = document.getElementById('toastContainer'); if (!c) return;
+      const el = document.createElement('div');
+      el.className = 'toast error';
+      el.innerHTML = `<i class="fa-solid fa-bell"></i><span>${escapeHtml(message)}</span>`;
+      c.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'all .25s ease'; setTimeout(() => el.remove(), 260); }, 9000);
+    }
+
+    function checkLowStockAlerts() {
+      let list = [];
+      try { list = computeMaterialAlerts(); } catch (e) { return; }
+      const reds = list.filter(r => r.level === 'red');
+      const badge = document.getElementById('badge-alert');
+      if (badge) { badge.textContent = reds.length; badge.classList.toggle('alert-red', reds.length > 0); }
+      const fresh = reds.filter(r => r.high && !alertNotified.has(normKey(r.material)));
+      if (!fresh.length) return;
+      fresh.forEach(r => alertNotified.add(normKey(r.material)));
+      const names = fresh.slice(0, 5).map(r => `${r.material} (${fmtPct(r.pct)}%)`).join(', ') + (fresh.length > 5 ? ` và ${fresh.length - 5} mã khác` : '');
+      const msg = `Vật tư xuất nhiều sắp hết: ${names}. Vui lòng đặt thêm vật tư!`;
+      alertToast(msg);
+      try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Cảnh báo vật tư – WMS PRO', { body: msg }); } catch (e) {}
+    }
+
+    const alOriginalBadges = renderBadgesAndKPI;
+    renderBadgesAndKPI = function (...args) {
+      const r = alOriginalBadges.apply(this, args);
+      checkLowStockAlerts();
+      return r;
+    };
+  </script>
+
+  <!-- ===== Giao diện Liquid Glass (chỉ CSS – không thay đổi HTML/JS/logic) ===== -->
+  <style id="liquid-glass-theme">
+    :root {
+      --lg-blur: 22px;
+      --lg-sat: 180%;
+      --lg-bg: rgba(255, 255, 255, 0.46);
+      --lg-bg-strong: rgba(255, 255, 255, 0.66);
+      --lg-bg-soft: rgba(255, 255, 255, 0.30);
+      --lg-border: rgba(255, 255, 255, 0.70);
+      --lg-edge: rgba(255, 255, 255, 0.95);
+      --lg-shadow: 0 10px 34px rgba(49, 46, 129, 0.14), 0 2px 6px rgba(15, 23, 42, 0.05);
+      --lg-spec: inset 0 1.5px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(255, 255, 255, 0.35), inset 1px 0 0 rgba(255, 255, 255, 0.45), inset -1px 0 0 rgba(255, 255, 255, 0.25);
+      --lg-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.60) 0%, rgba(255, 255, 255, 0.16) 45%, rgba(255, 255, 255, 0.34) 100%);
+      --radius: 16px;
+    }
+
+    /* ---------- Nền: gradient + các "giọt màu" để kính có thứ để khúc xạ ---------- */
+    html { background: #e0e7ff; }
+    body {
+      background: transparent;
+      color: var(--slate-800);
+      -webkit-font-smoothing: antialiased;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: -10%;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(42% 38% at 12% 8%, rgba(96, 165, 250, 0.85) 0%, rgba(96, 165, 250, 0) 70%),
+        radial-gradient(38% 36% at 88% 12%, rgba(192, 132, 252, 0.70) 0%, rgba(192, 132, 252, 0) 70%),
+        radial-gradient(40% 40% at 82% 88%, rgba(34, 211, 238, 0.65) 0%, rgba(34, 211, 238, 0) 70%),
+        radial-gradient(36% 34% at 10% 90%, rgba(244, 114, 182, 0.55) 0%, rgba(244, 114, 182, 0) 70%),
+        radial-gradient(30% 30% at 50% 50%, rgba(129, 140, 248, 0.35) 0%, rgba(129, 140, 248, 0) 70%),
+        linear-gradient(160deg, #dbeafe 0%, #e0e7ff 45%, #f3e8ff 100%);
+    }
+
+    /* ---------- Thanh trên cùng: kính nổi ---------- */
+    .topbar {
+      background: var(--lg-sheen), var(--lg-bg);
+      color: var(--slate-900);
+      border: 1px solid var(--lg-border);
+      border-radius: 22px;
+      margin: 12px 14px 0;
+      top: 12px;
+      height: 58px;
+      padding: 0 18px;
+      -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+      backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+      box-shadow: var(--lg-spec), var(--lg-shadow);
+    }
+    .brand-logo {
+      background: linear-gradient(145deg, rgba(96, 165, 250, 0.95), rgba(79, 70, 229, 0.92));
+      color: #fff;
+      border-radius: 13px;
+      box-shadow: var(--lg-spec), 0 6px 16px rgba(79, 70, 229, 0.35);
+    }
+    .brand-title { color: var(--slate-900); }
+    .brand-sub { color: var(--slate-500); }
+    .user-chip {
+      background: var(--lg-bg-strong);
+      border: 1px solid var(--lg-border);
+      color: var(--slate-700);
+      box-shadow: var(--lg-spec);
+    }
+    .logout-btn {
+      background: rgba(254, 226, 226, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      color: #dc2626;
+      box-shadow: var(--lg-spec);
+      transition: transform .18s ease, background .18s ease;
+    }
+    .logout-btn:hover { background: rgba(239, 68, 68, 0.85); color: #fff; transform: scale(1.06); }
+    .status-pill { background: rgba(209, 250, 229, 0.7); color: #047857; border-color: rgba(255, 255, 255, 0.7); }
+
+    /* ---------- KPI ---------- */
+    .kpi-card {
+      background: var(--lg-sheen), var(--lg-bg);
+      border: 1px solid var(--lg-border);
+      border-radius: 20px;
+      -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+      backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+      box-shadow: var(--lg-spec), var(--lg-shadow);
+    }
+    .kpi-card:hover { transform: translateY(-3px); box-shadow: var(--lg-spec), 0 16px 40px rgba(49, 46, 129, 0.18); }
+    .kpi-icon { border-radius: 14px; box-shadow: var(--lg-spec); }
+
+    /* ---------- Tabs: viên thuốc kính ---------- */
+    .tabs-bar { padding: 4px 2px 8px; scrollbar-width: none; }
+    .tabs-bar::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      background: var(--lg-sheen), var(--lg-bg);
+      border: 1px solid var(--lg-border);
+      color: var(--slate-700);
+      border-radius: 999px;
+      padding: 10px 18px;
+      -webkit-backdrop-filter: blur(16px) saturate(var(--lg-sat));
+      backdrop-filter: blur(16px) saturate(var(--lg-sat));
+      box-shadow: var(--lg-spec), 0 4px 14px rgba(49, 46, 129, 0.08);
+      transition: transform .2s cubic-bezier(.3, 1.4, .5, 1), background .2s ease, box-shadow .2s ease, color .2s ease;
+    }
+    .tab-btn:hover { background: var(--lg-sheen), var(--lg-bg-strong); color: var(--primary-dark); border-color: var(--lg-edge); transform: translateY(-1px); }
+    .tab-btn:active { transform: scale(0.96); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 45%), linear-gradient(135deg, rgba(59, 130, 246, 0.92), rgba(99, 102, 241, 0.90));
+      border-color: rgba(255, 255, 255, 0.65);
+      color: #fff;
+      box-shadow: var(--lg-spec), 0 8px 22px rgba(79, 70, 229, 0.38);
+    }
+    .tab-badge { background: rgba(255, 255, 255, 0.7); color: var(--slate-700); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9); }
+
+    /* ---------- Panel chính ---------- */
+    .panel {
+      background: var(--lg-sheen), var(--lg-bg);
+      border: 1px solid var(--lg-border);
+      border-radius: 26px;
+      -webkit-backdrop-filter: blur(26px) saturate(var(--lg-sat));
+      backdrop-filter: blur(26px) saturate(var(--lg-sat));
+      box-shadow: var(--lg-spec), 0 18px 50px rgba(49, 46, 129, 0.16);
+    }
+    .panel-header {
+      background: var(--lg-bg-soft);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.6);
+    }
+    .panel-title-group h2 { color: var(--slate-900); }
+    .panel-title-group p { color: var(--slate-600); }
+
+    /* ---------- Ô nhập liệu / chọn ---------- */
+    input:not([type=checkbox]):not([type=radio]):not([type=file]),
+    select,
+    textarea {
+      background: rgba(255, 255, 255, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 12px;
+      color: var(--slate-800);
+      box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.6), 0 1px 0 rgba(255, 255, 255, 0.5);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      transition: background .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      background: rgba(255, 255, 255, 0.85);
+      border-color: rgba(99, 102, 241, 0.75);
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 4px rgba(99, 102, 241, 0.20);
+    }
+    input::placeholder, textarea::placeholder { color: var(--slate-400); }
+    .form-group input[readonly] { background: rgba(226, 232, 240, 0.55); color: var(--slate-600); }
+    .search-box input { border-radius: 999px; }
+    #rtSearch {
+      background: rgba(255, 255, 255, 0.58) !important;
+      border: 1px solid rgba(255, 255, 255, 0.85) !important;
+      border-radius: 12px !important;
+    }
+    #bulkTransferModal .ord-table input,
+    #bulkTransferModal .ord-table select {
+      background: rgba(255, 255, 255, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 10px;
+    }
+    .ord-table input { border-radius: 10px; }
+
+    /* ---------- Nút ---------- */
+    .btn {
+      border-radius: 999px;
+      box-shadow: var(--lg-spec), 0 4px 12px rgba(15, 23, 42, 0.08);
+      transition: transform .2s cubic-bezier(.3, 1.4, .5, 1), box-shadow .2s ease, background .2s ease, filter .2s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: scale(0.95); }
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 50%), linear-gradient(135deg, rgba(59, 130, 246, 0.95), rgba(79, 70, 229, 0.92));
+      border-color: rgba(255, 255, 255, 0.55);
+      box-shadow: var(--lg-spec), 0 8px 20px rgba(79, 70, 229, 0.34);
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0) 50%), linear-gradient(135deg, rgba(37, 99, 235, 1), rgba(67, 56, 202, 0.98)); }
+    .btn-success {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 50%), linear-gradient(135deg, rgba(16, 185, 129, 0.95), rgba(5, 150, 105, 0.92));
+      border-color: rgba(255, 255, 255, 0.55);
+      box-shadow: var(--lg-spec), 0 8px 20px rgba(5, 150, 105, 0.30);
+    }
+    .btn-success:hover { background: linear-gradient(135deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0) 50%), linear-gradient(135deg, rgba(5, 150, 105, 1), rgba(4, 120, 87, 0.98)); }
+    .btn-outline {
+      background: var(--lg-sheen), var(--lg-bg-strong);
+      border-color: var(--lg-border);
+      color: var(--slate-700);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+    .btn-outline:hover { background: var(--lg-sheen), rgba(255, 255, 255, 0.85); border-color: var(--lg-edge); }
+    .btn-danger-ghost, .btn-edit-ghost { box-shadow: none; border-radius: 12px; }
+    .btn-danger-ghost:hover { background: rgba(254, 226, 226, 0.75); }
+    .btn-edit-ghost:hover { background: rgba(219, 234, 254, 0.75); }
+
+    /* ---------- Banner mẫu ---------- */
+    .template-hint {
+      background: rgba(219, 234, 254, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      border-radius: 16px;
+      box-shadow: var(--lg-spec);
+    }
+    .template-cols code { background: rgba(255, 255, 255, 0.7); border-radius: 8px; }
+
+    /* ---------- Bảng ---------- */
+    thead th {
+      background: rgba(255, 255, 255, 0.50);
+      color: var(--slate-700);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: inset 0 -1px 0 rgba(99, 102, 241, 0.10);
+    }
+    thead th:first-child { border-top-left-radius: 14px; }
+    thead th:last-child { border-top-right-radius: 14px; }
+    tbody tr { border-bottom: 1px solid rgba(255, 255, 255, 0.65); }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.55); }
+    tbody td { color: var(--slate-800); }
+    .code-badge, .loc-badge {
+      background: rgba(255, 255, 255, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.06);
+      border-radius: 9px;
+    }
+    .remain-pos, .remain-neg, .remain-zero { border-radius: 9px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7); }
+    .remain-pos { background: rgba(209, 250, 229, 0.75); }
+    .remain-neg { background: rgba(254, 226, 226, 0.80); }
+    .remain-zero { background: rgba(255, 255, 255, 0.6); }
+    .status-tag { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8); }
+    .status-pending { background: rgba(254, 243, 199, 0.80); border-color: rgba(255, 255, 255, 0.85); }
+    .status-done { background: rgba(209, 250, 229, 0.80); border-color: rgba(255, 255, 255, 0.85); }
+    .empty-state { color: var(--slate-500); }
+
+    .date-group-row td { background: rgba(255, 255, 255, 0.50); border-bottom: 1px solid rgba(255, 255, 255, 0.8); }
+    .date-group-row:hover td { background: rgba(255, 255, 255, 0.75); }
+    .ord-detail-row td { background: rgba(255, 255, 255, 0.34); }
+    .ord-table th { background: rgba(255, 255, 255, 0.50); border-bottom: 1px solid rgba(255, 255, 255, 0.9); }
+    .ord-table td { border-bottom: 1px solid rgba(255, 255, 255, 0.65); }
+    .date-group-row .dg-refill { background: rgba(220, 252, 231, 0.85); }
+    .ord-short-tag { background: rgba(254, 226, 226, 0.85); }
+
+    /* Cảnh báo vật tư */
+    .al-toolbar { background: rgba(255, 255, 255, 0.38); border-bottom: 1px solid rgba(255, 255, 255, 0.7); }
+    .al-bar { background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.10); }
+    .al-red { background: rgba(254, 226, 226, 0.85); }
+    .al-yellow { background: rgba(254, 249, 195, 0.88); }
+    .al-green { background: rgba(220, 252, 231, 0.88); }
+    tr.al-row-red td { background: rgba(254, 226, 226, 0.42); }
+
+    /* ---------- Phân trang ---------- */
+    .pager { color: var(--slate-600); padding: 12px 18px 16px; }
+    .pager button, .pager select {
+      background: var(--lg-sheen), var(--lg-bg-strong);
+      border: 1px solid var(--lg-border);
+      border-radius: 11px;
+      color: var(--slate-700);
+      box-shadow: var(--lg-spec);
+    }
+    .pager button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.9); border-color: var(--primary); }
+    .pager button.cur {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.95), rgba(99, 102, 241, 0.92));
+      border-color: rgba(255, 255, 255, 0.6);
+      color: #fff;
+      box-shadow: var(--lg-spec), 0 4px 12px rgba(79, 70, 229, 0.35);
+    }
+
+    /* ---------- Modal ---------- */
+    .modal-backdrop {
+      background: radial-gradient(60% 60% at 50% 40%, rgba(99, 102, 241, 0.22), rgba(15, 23, 42, 0.38));
+      -webkit-backdrop-filter: blur(10px) saturate(130%);
+      backdrop-filter: blur(10px) saturate(130%);
+    }
+    .modal {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.70) 0%, rgba(255, 255, 255, 0.46) 50%, rgba(255, 255, 255, 0.62) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 28px;
+      -webkit-backdrop-filter: blur(34px) saturate(190%);
+      backdrop-filter: blur(34px) saturate(190%);
+      box-shadow: var(--lg-spec), 0 30px 80px rgba(30, 27, 75, 0.35);
+    }
+    .modal-header, .modal-footer { background: rgba(255, 255, 255, 0.30); border-color: rgba(255, 255, 255, 0.65); }
+    .modal-header h3 { color: var(--slate-900); }
+    .modal-close {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: var(--lg-spec);
+      color: var(--slate-600);
+      display: inline-grid; place-items: center;
+      transition: transform .18s ease, background .18s ease;
+    }
+    .modal-close:hover { background: rgba(255, 255, 255, 0.95); transform: rotate(90deg); }
+
+    /* ---------- Toast ---------- */
+    .toast {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04)), rgba(15, 23, 42, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-left-width: 4px;
+      border-radius: 16px;
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 12px 32px rgba(15, 23, 42, 0.30);
+    }
+    .toast.success { border-left-color: var(--success); }
+    .toast.warning { border-left-color: var(--warning); }
+    .toast.error { border-left-color: var(--danger); }
+
+    /* ---------- Đăng nhập ---------- */
+    .login-overlay {
+      background:
+        radial-gradient(45% 40% at 15% 10%, rgba(96, 165, 250, 0.95), rgba(96, 165, 250, 0) 70%),
+        radial-gradient(40% 40% at 90% 15%, rgba(192, 132, 252, 0.85), rgba(192, 132, 252, 0) 70%),
+        radial-gradient(45% 45% at 85% 90%, rgba(34, 211, 238, 0.75), rgba(34, 211, 238, 0) 70%),
+        radial-gradient(40% 40% at 10% 90%, rgba(244, 114, 182, 0.70), rgba(244, 114, 182, 0) 70%),
+        linear-gradient(160deg, #4f46e5 0%, #2563eb 50%, #7c3aed 100%);
+    }
+    .login-card {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.28) 50%, rgba(255, 255, 255, 0.50) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      border-radius: 30px;
+      -webkit-backdrop-filter: blur(30px) saturate(190%);
+      backdrop-filter: blur(30px) saturate(190%);
+      box-shadow: var(--lg-spec), 0 30px 80px rgba(30, 27, 75, 0.40);
+    }
+    .login-brand .lg {
+      background: linear-gradient(145deg, rgba(96, 165, 250, 0.95), rgba(79, 70, 229, 0.92));
+      border-radius: 14px;
+      box-shadow: var(--lg-spec), 0 6px 16px rgba(79, 70, 229, 0.35);
+    }
+    .login-card .login-btn {
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 50%), linear-gradient(135deg, rgba(59, 130, 246, 0.95), rgba(79, 70, 229, 0.92));
+      box-shadow: var(--lg-spec), 0 10px 24px rgba(79, 70, 229, 0.38);
+      transition: transform .2s cubic-bezier(.3, 1.4, .5, 1), filter .2s ease;
+    }
+    .login-card .login-btn:hover { background: linear-gradient(135deg, rgba(37, 99, 235, 1), rgba(67, 56, 202, 0.98)); }
+    .login-card .login-btn:active { transform: scale(0.97); }
+    .login-card input { border-radius: 14px; }
+
+    /* ---------- Thanh cuộn mảnh ---------- */
+    .table-wrap, .order-body { scrollbar-width: thin; scrollbar-color: rgba(99, 102, 241, 0.35) transparent; }
+
+    /* ---------- Mobile ---------- */
+    @media (max-width: 640px) {
+      .topbar { margin: 8px 8px 0; top: 8px; border-radius: 20px; padding: 0 12px; }
+      .container { padding: 0 10px 32px; }
+      .panel { border-radius: 22px; }
+      .modal { border-radius: 24px; }
+    }
+
+    /* ---------- Dự phòng ---------- */
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      .topbar, .kpi-card, .tab-btn, .panel, .modal, .login-card { background: rgba(255, 255, 255, 0.92); }
+      .toast { background: rgba(15, 23, 42, 0.92); }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .topbar, .kpi-card, .tab-btn, .panel, .modal, .login-card { background: rgba(255, 255, 255, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .btn, .tab-btn, .kpi-card, .modal-close, .logout-btn { transition: none !important; }
+      .btn:hover, .tab-btn:hover, .kpi-card:hover { transform: none; }
+    }
+  </style>
 </body>
 </html>
