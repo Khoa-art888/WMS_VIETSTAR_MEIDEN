@@ -760,6 +760,8 @@
     .date-group-row .dg-short { color: #dc2626; font-weight: 600; }
     .date-group-row .dg-refill { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: #dcfce7; color: #15803d; font-weight: 600; font-size: 11.5px; }
     .ord-short-ico { color: #dc2626; margin-right: 4px; }
+    tr.ob-short-row td { background: rgba(254, 226, 226, 0.65) !important; }
+    tr.ob-short-row td:first-child { box-shadow: inset 4px 0 0 #dc2626; }
     .ord-short-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 700; vertical-align: middle; }
     .date-group-row .dg-chev { width: 14px; margin-right: 6px; transition: transform .15s; }
     .date-group-row td { background: var(--slate-100); color: var(--slate-800); font-weight: 700; font-size: 13px; padding: 9px 12px !important; border-bottom: 1px solid var(--slate-200); }
@@ -835,8 +837,12 @@
         <span class="tab-badge" id="badge-putaway">0</span>
       </button>
       <button class="tab-btn" data-tab="alert" onclick="switchTab('alert')">
-        <i class="fa-solid fa-bell"></i> Cảnh báo vật tư
+        <i class="fa-solid fa-bell"></i> Material Alert
         <span class="tab-badge" id="badge-alert">0</span>
+      </button>
+      <button class="tab-btn" data-tab="hanging" onclick="switchTab('hanging')">
+        <i class="fa-solid fa-hourglass-half"></i> Unplanned GI
+        <span class="tab-badge" id="badge-hanging">0</span>
       </button>
     </nav>
 
@@ -874,6 +880,7 @@
 
       <div id="templateBanner"></div>
 
+      <div class="table-topscroll" id="tableTopScroll" aria-hidden="true"><div></div></div>
       <div class="table-wrap">
         <table>
           <thead id="tableHead"></thead>
@@ -934,7 +941,7 @@
                 <th>Basic Mat.</th>
                 <th>Location (tự động)</th>
                 <th>Qty (Pick)</th>
-                <th>Remark</th>
+                <th class="col-remark">Remark</th>
                 <th style="width:50px"></th>
               </tr>
             </thead>
@@ -1411,6 +1418,10 @@
       const [y, m, d] = key.split('-');
       return `Ngày ${d}/${m}/${y}`;
     }
+    let orderFromDate = '', orderToDate = '';   // [Hiển thị] lọc đơn đã xuất theo khoảng ngày (YYYY-MM-DD)
+    function setOrderDateRange(from, to) { orderFromDate = from || ''; orderToDate = to || ''; renderOrderList(); }
+    let showFullOrders = false;         // [Hiển thị] false = ẩn đơn pick đủ, chỉ hiện đơn pick thiếu
+    function setShowFullOrders(on) { showFullOrders = !!on; renderOrderList(); }
     const openOrderDates = new Set();   // ngày đang mở trong danh sách đơn xuất
     const openOutboundDates = new Set(); // ngày đang mở trong bảng Outbound
     function toggleDateGroup(scope, key) {
@@ -1479,7 +1490,8 @@
             <th class="num">Qty ( Act)</th>
             <th class="num">Remain (sys)</th>
             <th class="num">Remain (Act)</th>
-            <th>Remark</th>
+            <th class="col-remark">Remark</th>
+            <th>Ngày giờ</th>
             <th style="width:105px">Thao tác</th>
           </tr>
         `;
@@ -1493,10 +1505,10 @@
           return { ...r, qtySys, qtyAct, remainSys, remainAct };
         }).filter(r => r.remainSys !== 0).filter(r => matchesSearch([
           r.material, r.description, r.basicMat, r.location,
-          r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark
+          r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark, fmtDateTime(createdAtOf(r))
         ]));
 
-        if (!rows.length) return renderEmpty(tbody, 11);
+        if (!rows.length) return renderEmpty(tbody, 12);
         tbody.innerHTML = paginate(rows).map((r, idx) => `
           <tr>
             <td>${idx + 1 + pageOffset}</td>
@@ -1508,7 +1520,8 @@
             <td class="num">${r.qtyAct.toLocaleString()}</td>
             <td class="num"><span class="${remainClass(r.remainSys)}">${r.remainSys.toLocaleString()}</span></td>
             <td class="num"><span class="${remainClass(r.remainAct)}">${r.remainAct.toLocaleString()}</span></td>
-            <td>${escapeHtml(r.remark)}</td>
+            <td class="col-remark">${escapeHtml(r.remark)}</td>
+            <td style="white-space:nowrap">${escapeHtml(fmtDateTime(createdAtOf(r)))}</td>
             <td>
               <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
               <button class="btn btn-danger-ghost" onclick="deleteRow('${r.id}')" title="Xóa"><i class="fa-solid fa-trash"></i></button>
@@ -1526,7 +1539,8 @@
             <th>Basic Mat.</th>
             <th>Location</th>
             <th class="num">Qty (Pick)</th>
-            <th>Remark</th>
+            <th class="col-remark">Remark</th>
+            <th>Ngày giờ</th>
             <th style="width:105px">Thao tác</th>
           </tr>
         `;
@@ -1535,27 +1549,37 @@
           const qtyPick = Number(r.qtyPick) || 0;
           return { ...r, qtySys, qtyPick };
         }).filter(r => matchesSearch([
-          r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyPick, r.remark
+          r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyPick, r.remark, fmtDateTime(createdAtOf(r))
         ]));
 
-        if (!rows.length) return renderEmpty(tbody, 8);
+        if (!rows.length) return renderEmpty(tbody, 9);
         const orderDateMap = {};
         (state.outboundOrders || []).forEach(o => { orderDateMap[o.id] = o.exportedAt; });
-        const outRowHtml = (r, idx) => `
-          <tr>
+        // [Hiển thị] Dòng đang pick thiếu: thuộc đơn xuất còn thiếu đúng Material này (chỉ đọc dữ liệu)
+        const orderById = {};
+        (state.outboundOrders || []).forEach(o => { orderById[o.id] = o; });
+        const shortOfRow = r => {
+          const o = orderById[r.orderId];
+          if (!o) return null;
+          const x = (o.shortages || []).find(z => z.shortage > 0 && normKey(z.material) === normKey(r.material));
+          return x ? { code: o.code, shortage: x.shortage } : null;
+        };
+        const outRowHtml = (r, idx) => { const sh = shortOfRow(r); return `
+          <tr${sh ? ' class="ob-short-row"' : ''}>
             <td>${idx + 1 + pageOffset}</td>
             <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
             <td>${escapeHtml(r.description)}</td>
             <td>${escapeHtml(r.basicMat)}</td>
             <td><span class="loc-badge"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(r.location)}</span></td>
             <td class="num" style="color:#d97706">${r.qtyPick.toLocaleString()}</td>
-            <td>${escapeHtml(r.remark)}</td>
+            <td class="col-remark">${escapeHtml(r.remark)}${sh ? `<div><span class="ord-short-tag" style="margin-left:0" title="Đơn ${escapeHtml(sh.code)} còn thiếu ${sh.shortage.toLocaleString()}"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(sh.code)} · THIẾU ${sh.shortage.toLocaleString()}</span></div>` : ''}</td>
+            <td style="white-space:nowrap">${escapeHtml(fmtDateTime(createdAtOf(r)))}</td>
             <td>
               <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
               <button class="btn btn-danger-ghost" onclick="deleteRow('${r.id}')" title="Xóa"><i class="fa-solid fa-trash"></i></button>
             </td>
           </tr>
-        `;
+        `; };
         let seq = 0;
         tbody.innerHTML = groupByDate(rows, r => orderDateMap[r.orderId]).map(([key, list]) => {
           const totalPick = list.reduce((sum, r) => sum + r.qtyPick, 0);
@@ -1565,10 +1589,10 @@
           const shortOrders = dayOrders.filter(o => (o.shortages || []).some(x => x.shortage > 0));
           const refillOrders = shortOrders.filter(o => canPickShortage(o));
           const shortBadge = shortOrders.length
-            ? ` · <span class="dg-short"><i class="fa-solid fa-triangle-exclamation"></i> ${shortOrders.length} đơn pick thiếu</span>`
+            ? ` · <span class="dg-short"><i class="fa-solid fa-triangle-exclamation"></i> ${shortOrders.length} đơn pick thiếu: ${shortOrders.map(o => escapeHtml(o.code)).join(', ')}</span>`
               + (refillOrders.length ? ` <span class="dg-refill"><i class="fa-solid fa-circle-check"></i> Đã có tồn để pick bù (${refillOrders.length} đơn)</span>` : '')
             : '';
-          return dateHeaderHtml('outbound', key, 8, isOpen, `${list.length} dòng · Tổng Qty (Pick): ${totalPick.toLocaleString()}${shortBadge}`)
+          return dateHeaderHtml('outbound', key, 9, isOpen, `${list.length} dòng · Tổng Qty (Pick): ${totalPick.toLocaleString()}${shortBadge}`)
             + (isOpen ? list.map(r => outRowHtml(r, seq++)).join('') : '');
         }).join('');
       }
@@ -1582,15 +1606,16 @@
             <th>Basic Mat.</th>
             <th>Location</th>
             <th class="num">Qty</th>
-            <th>Remark</th>
+            <th class="col-remark">Remark</th>
             <th>Ngày tạo</th>
-            <th style="width:105px">Thao tác</th>
+            <th>Trạng thái</th>
+            <th style="width:165px">Thao tác</th>
           </tr>
         `;
         const rows = state.inbound.filter(r => matchesSearch([
-          r.material, r.description, r.basicMat, r.location, r.qty, r.remark, fmtDateTime(createdAtOf(r))
+          r.material, r.description, r.basicMat, r.location, r.qty, r.remark, fmtDateTime(createdAtOf(r)), inboundIsDone(r) ? 'Done' : 'Pending'
         ]));
-        if (!rows.length) return renderEmpty(tbody, 9);
+        if (!rows.length) return renderEmpty(tbody, 10);
         tbody.innerHTML = paginate(rows).map((r, idx) => `
           <tr>
             <td>${idx + 1 + pageOffset}</td>
@@ -1599,9 +1624,16 @@
             <td>${escapeHtml(r.basicMat)}</td>
             <td><span class="loc-badge"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(r.location)}</span></td>
             <td class="num" style="color:#059669">+${(Number(r.qty) || 0).toLocaleString()}</td>
-            <td>${escapeHtml(r.remark)}</td>
+            <td class="col-remark">${escapeHtml(r.remark)}</td>
             <td style="white-space:nowrap">${escapeHtml(fmtDateTime(createdAtOf(r)))}</td>
             <td>
+              <span class="status-tag ${inboundIsDone(r) ? 'status-done' : 'status-pending'}">
+                <i class="fa-solid ${inboundIsDone(r) ? 'fa-check' : 'fa-clock'}"></i> ${inboundIsDone(r) ? 'Done' : 'Pending'}
+              </span>
+            </td>
+            <td>
+              ${!inboundIsDone(r) ? `<button class="btn btn-success btn-sm" onclick="completeInbound('${r.id}')" title="Done - đẩy sang Inventory"><i class="fa-solid fa-check"></i></button>` : ''}
+              <button class="btn btn-outline btn-sm" onclick="returnInboundToPutaway('${r.id}')" title="Hoàn trả về Putaway" aria-label="Hoàn trả về Putaway"><i class="fa-solid fa-rotate-left"></i></button>
               <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
               <button class="btn btn-danger-ghost" onclick="deleteRow('${r.id}')" title="Xóa"><i class="fa-solid fa-trash"></i></button>
             </td>
@@ -1662,13 +1694,16 @@
             <th>Location</th>
             <th class="num">Qty</th>
             <th>Trạng thái</th>
+            <th class="col-remark">Remark</th>
+            <th>Ngày giờ</th>
+            <th>Nhắc pick thiếu</th>
             <th style="width:130px">Thao tác</th>
           </tr>
         `;
         const rows = state.putaway.filter(r => matchesSearch([
-          r.material, r.description, r.basicMat, r.location, r.qty, r.status
+          r.material, r.description, r.basicMat, r.location, r.qty, r.status, r.remark, fmtDateTime(createdAtOf(r))
         ]));
-        if (!rows.length) return renderEmpty(tbody, 8);
+        if (!rows.length) return renderEmpty(tbody, 11);
         tbody.innerHTML = paginate(rows).map((r, idx) => `
           <tr>
             <td>${idx + 1 + pageOffset}</td>
@@ -1682,6 +1717,9 @@
                 <i class="fa-solid ${r.status === 'Done' ? 'fa-check' : 'fa-clock'}"></i> ${escapeHtml(r.status || 'Pending')}
               </span>
             </td>
+            <td class="col-remark">${escapeHtml(r.remark)}</td>
+            <td style="white-space:nowrap">${escapeHtml(fmtDateTime(createdAtOf(r)))}</td>
+            <td>${putawayShortBadgeHtml(r.material)}</td>
             <td>
               ${r.status !== 'Done' ? `<button class="btn btn-success btn-sm" onclick="completePutaway('${r.id}')" title="Hoàn tất Putaway"><i class="fa-solid fa-check"></i></button>` : ''}
               <button class="btn btn-edit-ghost" onclick="openEditModal('${r.id}')" title="Sửa"><i class="fa-solid fa-pen"></i></button>
@@ -1804,6 +1842,13 @@
             <label>Remark</label>
             <input type="text" name="remark" value="${escapeHtml(d.remark || '')}" placeholder="PO / Phiếu nhập / Ghi chú" />
           </div>
+          <div class="form-group">
+            <label>Trạng thái (Done = đẩy sang Inventory)</label>
+            <select name="status">
+              <option value="Pending" ${d.status === 'Pending' || !editingId ? 'selected' : ''}>Pending</option>
+              <option value="Done" ${editingId && d.status !== 'Pending' ? 'selected' : ''}>Done</option>
+            </select>
+          </div>
         `;
       } else if (currentTab === 'transfer') {
         const stockOptions = getStockMaterials()
@@ -1860,6 +1905,10 @@
               <option value="Pending" ${d.status !== 'Done' ? 'selected' : ''}>Pending</option>
               <option value="Done" ${d.status === 'Done' ? 'selected' : ''}>Done</option>
             </select>
+          </div>
+          <div class="form-group full">
+            <label>Remark</label>
+            <input type="text" name="remark" value="${escapeHtml(d.remark || '')}" placeholder="Ghi chú Putaway" />
           </div>
         `;
       }
@@ -1980,6 +2029,13 @@
         }
       }
 
+      if (currentTab === 'inbound') {
+        const prevI = editingId ? state.inbound.find(r => r.id === editingId) : null;
+        if (data.status === 'Done' && !(prevI && inboundIsDone(prevI)) && !(data.qty > 0)) {
+          showToast('Inbound cần Qty lớn hơn 0 để chuyển sang Done và đẩy vào Inventory!', 'error'); return;
+        }
+      }
+
       if (currentTab === 'putaway') {
         const prevP = editingId ? state.putaway.find(r => r.id === editingId) : null;
         if (data.status === 'Done' && !(prevP && prevP.status === 'Done') && !(data.qty > 0)) {
@@ -1991,27 +2047,110 @@
         const idx = state[currentTab].findIndex(r => r.id === editingId);
         if (idx !== -1) {
           const wasDone = state[currentTab][idx].status === 'Done';
+          const inbWasDone = currentTab === 'inbound' && inboundIsDone(state.inbound[idx]);
           state[currentTab][idx] = { ...state[currentTab][idx], ...data };
+          if (currentTab === 'inbound' && !inbWasDone && data.status === 'Done') syncInboundToInventory(state.inbound[idx]);
           if (currentTab === 'transfer' && !wasDone && data.status === 'Done') applyTransferToInventory(state.transfer[idx]);
           if (currentTab === 'putaway' && !wasDone && data.status === 'Done') pushPutawayToInbound(state.putaway[idx]);
         }
         showToast('Đã cập nhật bản ghi!', 'success');
+        if (currentTab === 'putaway') remindPutawayShort(state.putaway.find(r => r.id === editingId));
       } else {
         const newRecord = { id: `${currentTab[0]}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...((currentTab === 'inbound' || currentTab === 'transfer') ? { createdAt: new Date().toISOString() } : {}), ...data };
         state[currentTab].unshift(newRecord);
         if (currentTab === 'transfer' && newRecord.status === 'Done') applyTransferToInventory(newRecord);
         if (currentTab === 'putaway' && newRecord.status === 'Done') pushPutawayToInbound(newRecord);
 
-        // Nếu thêm Inbound mới, tự động cộng vào Inventory
-        if (currentTab === 'inbound') {
+        // Inbound mới: chỉ cộng vào Inventory khi trạng thái là Done
+        if (currentTab === 'inbound' && newRecord.status === 'Done') {
           syncInboundToInventory(newRecord);
         }
         showToast('Đã thêm bản ghi mới!', 'success');
+        if (currentTab === 'putaway') remindPutawayShort(newRecord);
       }
 
       await saveState();
       closeModal();
       renderTableOnly();
+    }
+
+    /* Inbound cũ (chưa có status) đã được cộng vào Inventory từ trước => coi là Done */
+    function inboundIsDone(r) { return !!r && r.status !== 'Pending'; }
+
+    /* Hoàn trả Inbound về Putaway:
+       - Inbound đã Done: trừ lại phần đã cộng ở Inventory (chặn nếu tồn đã bị xuất/chuyển)
+       - Putaway gốc (nếu có) quay về Pending; nếu không có thì tạo dòng Putaway Pending mới
+       - Dòng Inbound được gỡ khỏi bảng Inbound */
+    async function returnInboundToPutaway(id) {
+      const r = state.inbound.find(x => x.id === id);
+      if (!r) return;
+      const qty = Number(r.qty) || 0;
+      const done = inboundIsDone(r);
+      const loc = String(r.location || 'RCV-01').trim();
+
+      if (done && qty > 0) {
+        const entry = getStockLocations(r.material).find(x => x.key === normKey(loc));
+        const avail = entry ? entry.avail : 0;
+        if (avail < qty) {
+          showToast(`Không thể hoàn trả: ${r.material} tại ${loc} chỉ còn tồn ${avail.toLocaleString()} (cần ${qty.toLocaleString()}). Hàng đã được xuất/chuyển.`, 'error');
+          return;
+        }
+      }
+      if (!confirm(`Hoàn trả ${r.material} (Qty ${qty.toLocaleString()}) về Putaway?` + (done ? '\n(Số lượng sẽ được trừ lại khỏi Inventory.)' : ''))) return;
+
+      // Trừ lại Inventory nếu Inbound đã Done
+      if (done && qty > 0) {
+        const mat = normKey(r.material), locKey = normKey(loc);
+        let needSys = qty, needAct = qty;
+        state.inventory
+          .filter(inv => normKey(inv.material) === mat && normKey(inv.location) === locKey)
+          .forEach(inv => {
+            const takeSys = Math.min(Number(inv.qtySys) || 0, needSys);
+            inv.qtySys = (Number(inv.qtySys) || 0) - takeSys;
+            needSys -= takeSys;
+            const takeAct = Math.min(Number(inv.qtyAct) || 0, needAct);
+            inv.qtyAct = (Number(inv.qtyAct) || 0) - takeAct;
+            needAct -= takeAct;
+          });
+      }
+
+      const stamp = `Hoàn trả từ Inbound (${fmtDateTime(new Date().toISOString())})`;
+      const p = state.putaway.find(x => x.inboundId === r.id);
+      if (p) {
+        p.status = 'Pending';
+        delete p.inboundId;
+        p.remark = [p.remark, stamp].filter(Boolean).join('; ');
+      } else {
+        state.putaway.unshift({
+          id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          material: String(r.material || '').trim().toUpperCase(),
+          description: r.description || '',
+          basicMat: r.basicMat || '',
+          location: r.location || '',
+          qty,
+          status: 'Pending',
+          remark: [r.remark, stamp].filter(Boolean).join('; ')
+        });
+      }
+      state.inbound = state.inbound.filter(x => x.id !== r.id);
+
+      await saveState();
+      renderCurrentTab();
+      showToast(`Đã hoàn trả ${r.material} về Putaway (Pending)`, 'success');
+    }
+
+    async function completeInbound(id) {
+      const r = state.inbound.find(x => x.id === id);
+      if (!r || inboundIsDone(r)) return;
+      if (!(Number(r.qty) > 0)) {
+        showToast('Inbound chưa có Qty! Bấm Sửa để nhập Qty trước khi Done.', 'error');
+        return;
+      }
+      r.status = 'Done';
+      syncInboundToInventory(r);
+      await saveState();
+      renderCurrentTab();
+      showToast(`Đã Done Inbound ${r.material}, đã đẩy ${Number(r.qty).toLocaleString()} sang Inventory (${r.location || 'RCV-01'})`, 'success');
     }
 
     function syncInboundToInventory(inboundRow) {
@@ -2107,7 +2246,7 @@
       showToast(`Đã hoàn tất Transfer ${tr.material.trim().toUpperCase()} (${qty}) ${tr.locFrom} -> ${tr.locTo}, Inventory đã cập nhật`, 'success');
     }
 
-    /* Putaway Pending: chưa nhập Inbound. Khi chuyển sang Done: tạo 1 dòng Inbound (và cộng Inventory như mọi dòng Inbound mới) */
+    /* Putaway Pending: chưa nhập Inbound. Khi chuyển sang Done: tạo 1 dòng Inbound (Pending). Inventory chỉ được cộng khi Inbound bấm Done */
     function pushPutawayToInbound(p) {
       if (!p || p.inboundId) return false;
       const qty = Number(p.qty) || 0;
@@ -2120,12 +2259,42 @@
         basicMat: p.basicMat || '',
         location: p.location || '',
         qty,
-        remark: ''
+        remark: '',
+        status: 'Pending'
       };
       state.inbound.unshift(rec);
-      syncInboundToInventory(rec);
       p.inboundId = rec.id;
       return true;
+    }
+
+    /* ===== Nhắc nhở: Material của Putaway có nằm trong đơn xuất pick thiếu không (chỉ đọc dữ liệu) ===== */
+    function putawayShortInfo(material) {
+      const key = normKey(material);
+      if (!key) return null;
+      const hits = [];
+      (state.outboundOrders || []).forEach(o => {
+        (o.shortages || []).forEach(x => {
+          if (x.shortage > 0 && normKey(x.material) === key) hits.push({ code: o.code, shortage: Number(x.shortage) || 0 });
+        });
+      });
+      if (!hits.length) return null;
+      return { hits, total: hits.reduce((sum, h) => sum + h.shortage, 0) };
+    }
+
+    function putawayShortBadgeHtml(material) {
+      const info = putawayShortInfo(material);
+      if (!info) return '<span style="color:#94a3b8">—</span>';
+      const codes = info.hits.map(h => `${h.code} (thiếu ${h.shortage.toLocaleString()})`).join(', ');
+      return `<span class="ord-short-tag" style="margin-left:0;white-space:normal" title="${escapeHtml(codes)}">`
+        + `<i class="fa-solid fa-triangle-exclamation"></i> Có trong ${info.hits.length} đơn pick thiếu</span>`
+        + `<div style="font-size:11.5px;color:#b91c1c;margin-top:3px">${escapeHtml(codes)}</div>`;
+    }
+
+    function remindPutawayShort(p) {
+      const info = p ? putawayShortInfo(p.material) : null;
+      if (!info) return;
+      const codes = info.hits.map(h => `${h.code} (thiếu ${h.shortage.toLocaleString()})`).join(', ');
+      alertToast(`Nhắc nhở: ${p.material} đang nằm trong ${info.hits.length} đơn pick thiếu: ${codes}. Vào danh sách đơn hàng xuất để Pick bù.`);
     }
 
     async function completePutaway(id) {
@@ -2140,6 +2309,7 @@
       await saveState();
       renderTableOnly();
       showToast(`Đã hoàn tất Putaway ${p.material} tại ${p.location}, đã nhập vào Inbound`, 'success');
+      remindPutawayShort(p);
     }
 
     async function deleteRow(id) {
@@ -2153,6 +2323,7 @@
     /* ===== Outbound Orders (Tạo đơn xuất + Xuất PDF) ===== */
     let orderLines = [];
     let expandedOrderId = null;
+    const viewSheetByOrder = {}; // đơn -> phiếu đang xem riêng ('main' | 'bu:YYYY-MM-DD'); không có = xem tất cả
 
     function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -2276,7 +2447,7 @@
             <input class="qty" type="number" step="any" min="0" value="${escapeHtml(l.qtyPick)}" oninput="onOrderLineInput(${i}, 'qtyPick', this.value)" />
             <div id="ol_hint_${i}" style="font-size:11px;margin-top:3px"></div>
           </td>
-          <td><input value="${escapeHtml(l.remark)}" oninput="onOrderLineInput(${i}, 'remark', this.value)" /></td>
+          <td class="col-remark"><input value="${escapeHtml(l.remark)}" oninput="onOrderLineInput(${i}, 'remark', this.value)" /></td>
           <td><button type="button" class="btn btn-danger-ghost" onclick="removeOrderLine(${i})" title="Xóa dòng"><i class="fa-solid fa-trash"></i></button></td>
         </tr>
       `).join('');
@@ -2508,62 +2679,80 @@
         body.innerHTML = `<div class="empty-state"><i class="fa-solid fa-folder-open"></i><div>Chưa có đơn hàng xuất nào.</div></div>`;
         return;
       }
-      const sorted = [...orders].sort((a, b) => new Date(b.exportedAt) - new Date(a.exportedAt));
+      const sorted = [...orders]
+        .filter(o => {
+          const k = dateKeyOf(o.exportedAt);
+          if (orderFromDate && (!k || k < orderFromDate)) return false;
+          if (orderToDate && (!k || k > orderToDate)) return false;
+          return true;
+        })
+        .sort((a, b) => new Date(b.exportedAt) - new Date(a.exportedAt));
+      const hasRange = !!(orderFromDate || orderToDate);
       body.innerHTML = `
-        <label style="display:inline-flex;align-items:center;gap:6px;margin-bottom:10px;font-size:13px;cursor:pointer">
-          <input type="checkbox" ${isShortageOnPXK() ? 'checked' : ''} onchange="setShortageOnPXK(this.checked)" style="width:auto;min-width:0" />
-          Hiển thị phần thiếu trên PXK
-        </label>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 10px;font-size:13px">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap">
+            <input type="checkbox" ${isShortageOnPXK() ? 'checked' : ''} onchange="setShortageOnPXK(this.checked)" style="width:auto;min-width:0" />
+            Hiển thị số lượng hàng thiếu
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap">
+            <input type="checkbox" ${showFullOrders ? 'checked' : ''} onchange="setShowFullOrders(this.checked)" style="width:auto;min-width:0" />
+            Hiển thị tất cả
+          </label>
+          <span style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;white-space:nowrap">
+            <i class="fa-solid fa-calendar-days"></i>
+            <label style="display:inline-flex;align-items:center;gap:6px">Từ ngày
+              <input type="date" value="${orderFromDate}" max="${orderToDate}" onchange="setOrderDateRange(this.value, orderToDate)" style="width:auto;min-width:0" />
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:6px">Đến ngày
+              <input type="date" value="${orderToDate}" min="${orderFromDate}" onchange="setOrderDateRange(orderFromDate, this.value)" style="width:auto;min-width:0" />
+            </label>
+            ${hasRange ? `<button class="btn btn-outline btn-sm" onclick="setOrderDateRange('', '')" title="Xóa lọc ngày" aria-label="Xóa lọc ngày"><i class="fa-solid fa-xmark"></i> Xóa lọc</button><span style="color:#64748b">${sorted.length} đơn trong khoảng này</span>` : ''}
+          </span>
+        </div>
         <table class="ord-table">
           <thead>
             <tr>
               <th>Mã đơn</th>
               <th>Ngày giờ xuất</th>
-              <th class="num">Số dòng</th>
-              <th class="num">Tổng Qty (Pick)</th>
+              <th class="num" style="text-align:center">Số dòng</th>
+              <th class="num" style="text-align:center">Tổng Qty (Pick)</th>
               <th style="width:310px">Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            ${groupByDate(sorted, o => o.exportedAt).map(([key, dayOrders]) => `
-              ${dateHeaderHtml('orders', key, 5, openOrderDates.has(key), `${dayOrders.length} đơn${(() => { const n = dayOrders.filter(isOrderShort).length; return n ? ` · <span class="dg-short"><i class="fa-solid fa-triangle-exclamation"></i> ${n} đơn pick thiếu</span>` : ''; })()}`)}
-              ${!openOrderDates.has(key) ? '' : dayOrders.map(o => {
+            ${groupByDate(sorted, o => o.exportedAt).map(([key, dayOrders]) => {
+              const visibleOrders = showFullOrders ? dayOrders : dayOrders.filter(isOrderShort);
+              if (!visibleOrders.length) return '';
+              return `
+              ${dateHeaderHtml('orders', key, 5, openOrderDates.has(key), `${dayOrders.length} đơn${(() => { const n = dayOrders.filter(isOrderShort).length; return n ? ` · <span class="dg-short"><i class="fa-solid fa-triangle-exclamation"></i> ${n} đơn pick thiếu: ${dayOrders.filter(isOrderShort).map(o => escapeHtml(o.code)).join(', ')}</span>` : ''; })()}`)}
+              ${!openOrderDates.has(key) ? '' : visibleOrders.map(o => {
               const total = o.lines.reduce((s, l) => s + (Number(l.qtyPick) || 0), 0);
               const open = expandedOrderId === o.id;
               return `
                 <tr>
                   <td>${isOrderShort(o) ? `<i class="fa-solid fa-triangle-exclamation ord-short-ico" title="Đơn đang pick thiếu"></i> ` : ''}<span class="code-badge">${escapeHtml(o.code)}</span>${isOrderShort(o) ? `<span class="ord-short-tag">THIẾU</span>` : ''}${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: <b>${escapeHtml(o.doNo)}</b></div>` : ''}</td>
                   <td>${escapeHtml(fmtDateTime(o.exportedAt))}</td>
-                  <td class="num">${o.lines.length}</td>
-                  <td class="num">${total.toLocaleString()}</td>
+                  <td class="num" style="text-align:center">${o.lines.length}</td>
+                  <td class="num" style="text-align:center">${total.toLocaleString()}</td>
                   <td>
-                    <button class="btn btn-outline btn-sm" onclick="toggleOrderDetail('${o.id}')"><i class="fa-solid ${open ? 'fa-eye-slash' : 'fa-eye'}"></i> Xem</button>
+                    <button class="btn btn-outline btn-sm" onclick="toggleOrderDetail('${o.id}')" title="Xem" aria-label="Xem"><i class="fa-solid ${open ? 'fa-eye-slash' : 'fa-eye'}"></i></button>
                     ${canPickShortage(o) ? `<button class="btn btn-success btn-sm" onclick="pickShortage('${o.id}')"><i class="fa-solid fa-boxes-packing"></i> Pick bù</button>` : ''}
-                    <button class="btn btn-primary btn-sm" onclick="exportOrderPDF('${o.id}')"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+                    <button class="btn btn-primary btn-sm" onclick="exportOrderPDF('${o.id}')" title="PDF tất cả phiếu" aria-label="PDF"><i class="fa-solid fa-file-pdf"></i></button>
+                    <button class="btn btn-outline btn-sm" onclick="exportOrderPDF('${o.id}', true)" title="Print" aria-label="Print"><i class="fa-solid fa-print"></i></button>
+                    ${orderSheetsToggleHtml(o)}
                     <button class="btn btn-danger-ghost" onclick="deleteOrder('${o.id}')" title="Xóa đơn"><i class="fa-solid fa-trash"></i></button>
+                    ${orderSheetsHtml(o)}
                   </td>
                 </tr>
                 ${open ? `
                 <tr class="ord-detail-row"><td colspan="5">
-                  <table class="ord-table">
-                    <thead><tr><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty (Pick)</th><th>Remark</th></tr></thead>
-                    <tbody>
-                      ${o.lines.map(l => `
-                        <tr>
-                          <td>${escapeHtml(l.material)}</td>
-                          <td>${escapeHtml(l.description)}</td>
-                          <td>${escapeHtml(l.basicMat)}</td>
-                          <td>${escapeHtml(l.location)}</td>
-                          <td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td>
-                          <td>${escapeHtml(l.remark)}</td>
-                        </tr>`).join('')}
-                    </tbody>
-                  </table>
-                  ${(o.shortages || []).map(x => `<div style="color:${x.shortage > 0 ? '#dc2626' : '#16a34a'};margin-top:4px">${escapeHtml(x.material)}: yêu cầu ${x.required.toLocaleString()}, đã pick ${x.picked.toLocaleString()}, <b>còn thiếu ${x.shortage.toLocaleString()}</b></div>`).join('')}
+                  ${orderDetailHtml(o)}
                 </td></tr>` : ''}
               `;
             }).join('')}
-            `).join('')}
+            `;
+            }).join('')}
+            ${!sorted.length ? `<tr><td colspan="5" style="text-align:center;padding:18px;color:var(--text-muted,#64748b)">Không có đơn nào trong khoảng ngày đã chọn.</td></tr>` : (!showFullOrders && !sorted.some(isOrderShort) ? `<tr><td colspan="5" style="text-align:center;padding:18px;color:var(--text-muted,#64748b)">Không có đơn pick thiếu${hasRange ? ' trong khoảng ngày đã chọn' : ''}. Bật "Hiển thị tất cả" để xem tất cả đơn.</td></tr>` : '')}
           </tbody>
         </table>
       `;
@@ -2626,11 +2815,133 @@
       showToast(left.length
         ? `Đã pick bù. Còn thiếu: ${left.map(x => `${x.material}: ${x.shortage.toLocaleString()}`).join(', ')}`
         : `Đơn ${order.code} đã pick đủ!`, left.length ? 'warning' : 'success');
+      if (newLines.length) exportOrderPDF(order.id, true, newLines);
+    }
+
+    /* [In phiếu] Đọc ngày giờ thực tế từ remark "Pick bù HH:MM DD/MM/YYYY" và tách các dòng pick bù theo ngày */
+    function parsePickBuStamp(remark) {
+      const m = /Pick bù (\d{1,2}):(\d{2}) (\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(remark || ''));
+      if (!m) return null;
+      const h = +m[1], mi = +m[2], d = +m[3], mo = +m[4], y = +m[5];
+      return { key: `${y}-${pad2(mo)}-${pad2(d)}`, ts: new Date(y, mo - 1, d, h, mi).getTime(), text: `${pad2(h)}:${pad2(mi)} ${pad2(d)}/${pad2(mo)}/${y}` };
+    }
+
+    function groupPickBuByDate(lines, fallbackText) {
+      const map = new Map();
+      (lines || []).forEach(l => {
+        const st = parsePickBuStamp(l.remark);
+        const key = st ? st.key : '?';
+        if (!map.has(key)) map.set(key, { key, lines: [], ts: -1, text: fallbackText || '' });
+        const g = map.get(key);
+        g.lines.push(l);
+        if (st && st.ts > g.ts) { g.ts = st.ts; g.text = st.text; }
+      });
+      return [...map.values()].sort((a, b) => a.key === '?' ? 1 : b.key === '?' ? -1 : (a.key < b.key ? -1 : 1));
+    }
+
+    /* Danh sách từng phiếu độc lập (xuất kho gốc + mỗi ngày pick bù) để chọn PDF / In riêng từng phiếu */
+    const openSheetOrders = new Set(); // các đơn đang mở danh sách "In riêng từng phiếu"
+    function toggleOrderSheets(id) {
+      if (openSheetOrders.has(id)) openSheetOrders.delete(id); else openSheetOrders.add(id);
+      renderOrderList();
+    }
+
+    function orderSheetsHtml(o) {
+      const groups = groupPickBuByDate(allPickBuLines(o));
+      if (!groups.length) return '';
+      const open = openSheetOrders.has(o.id);
+      const row = (label, only) => `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px">
+        <span style="flex:1;text-align:left">${label}</span>
+        <button class="btn btn-outline btn-sm" onclick="viewOrderSheet('${o.id}', '${only}')" title="Xem phiếu này"><i class="fa-solid fa-eye"></i></button>
+        <button class="btn btn-primary btn-sm" onclick="exportOrderPDF('${o.id}', false, null, '${only}')" title="PDF phiếu này"><i class="fa-solid fa-file-pdf"></i></button>
+        <button class="btn btn-outline btn-sm" onclick="exportOrderPDF('${o.id}', true, null, '${only}')" title="In phiếu này"><i class="fa-solid fa-print"></i></button>
+      </div>`;
+      return open ? `<div style="margin-top:6px;text-align:left">
+        <div style="padding-top:6px;border-top:1px dashed #cbd5e1;min-width:210px">
+          ${row('Phiếu xuất kho', 'main')}
+          ${groups.map(g => { const d = g.key === '?' ? '' : g.key.split('-').reverse().join('/').slice(0, 5); return row(`Bổ sung thiếu${d ? ' ' + d : ''} (${g.lines.length} mã)`, 'bu:' + g.key); }).join('')}
+        </div>
+      </div>` : '';
+    }
+
+    /* Nút icon (đặt trước nút xóa) để ẩn/hiện danh sách từng phiếu */
+    function orderSheetsToggleHtml(o) {
+      const n = groupPickBuByDate(allPickBuLines(o)).length;
+      if (!n) return '';
+      const open = openSheetOrders.has(o.id);
+      return `<button class="btn ${open ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="toggleOrderSheets('${o.id}')" title="Từng phiếu (${n + 1})" aria-label="Từng phiếu"><i class="fa-solid fa-layer-group"></i></button>`;
+    }
+
+    function allPickBuLines(o) {
+      return (o.lines || []).filter(l => String(l.remark || '').startsWith('Pick bù '));
+    }
+
+    /* Bảng chỉ gồm các dòng pick bù, dùng chung cho phần View và trang 2 khi in */
+    function pickBuTableHtml(lines, cls) {
+      const total = lines.reduce((s, l) => s + (Number(l.qtyPick) || 0), 0);
+      return `<table class="${cls}">
+        <thead><tr><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty (Pick bù)</th><th>Remark</th></tr></thead>
+        <tbody>${lines.map(l => `
+          <tr><td>${escapeHtml(l.material)}</td><td>${escapeHtml(l.description)}</td><td>${escapeHtml(l.basicMat)}</td><td>${escapeHtml(l.location)}</td><td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td><td>${escapeHtml(l.remark)}</td></tr>`).join('')}
+          <tr><td colspan="4" style="text-align:right"><b>Tổng pick bù</b></td><td class="num"><b>${total.toLocaleString()}</b></td><td></td></tr>
+        </tbody>
+      </table>`;
     }
 
     function toggleOrderDetail(id) {
       expandedOrderId = expandedOrderId === id ? null : id;
+      delete viewSheetByOrder[id];
       renderOrderList();
+    }
+
+    /* Xem riêng từng phiếu (bấm lại đúng phiếu đang xem thì quay về xem tất cả) */
+    function viewOrderSheet(id, only) {
+      if (expandedOrderId === id && viewSheetByOrder[id] === only) {
+        delete viewSheetByOrder[id];
+      } else {
+        expandedOrderId = id;
+        viewSheetByOrder[id] = only;
+      }
+      renderOrderList();
+    }
+
+    function orderLinesTableHtml(ls) {
+      return `<table class="ord-table">
+        <thead><tr><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty (Pick)</th><th class="col-remark">Remark</th></tr></thead>
+        <tbody>
+          ${ls.map(l => `
+            <tr>
+              <td>${escapeHtml(l.material)}</td>
+              <td>${escapeHtml(l.description)}</td>
+              <td>${escapeHtml(l.basicMat)}</td>
+              <td>${escapeHtml(l.location)}</td>
+              <td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td>
+              <td class="col-remark">${escapeHtml(l.remark)}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>`;
+    }
+
+    function orderShortagesHtml(o) {
+      return (o.shortages || []).map(x => `<div style="color:${x.shortage > 0 ? '#dc2626' : '#16a34a'};margin-top:4px">${escapeHtml(x.material)}: yêu cầu ${x.required.toLocaleString()}, đã pick ${x.picked.toLocaleString()}, <b>còn thiếu ${x.shortage.toLocaleString()}</b></div>`).join('');
+    }
+
+    /* Nội dung hàng chi tiết khi bấm icon xem: tất cả (như cũ) hoặc một phiếu riêng */
+    function orderDetailHtml(o) {
+      const vs = viewSheetByOrder[o.id] || '';
+      const bu = allPickBuLines(o);
+      const backBtn = `<button class="btn btn-outline btn-sm" style="margin-left:8px" onclick="viewOrderSheet('${o.id}', '${vs}')">Xem tất cả</button>`;
+      if (vs === 'main') {
+        return `<div style="font-weight:700;margin:0 0 6px">Phiếu xuất kho${backBtn}</div>${orderLinesTableHtml(o.lines.filter(l => !String(l.remark || '').startsWith('Pick bù ')))}${orderShortagesHtml(o)}`;
+      }
+      if (vs.startsWith('bu:')) {
+        const g = groupPickBuByDate(bu).find(x => x.key === vs.slice(3));
+        if (g) {
+          const d = g.key === '?' ? '' : ' ' + g.key.split('-').reverse().join('/');
+          return `<div style="font-weight:700;margin:0 0 6px">Phiếu xuất kho - bổ sung thiếu${d}${backBtn}</div>${pickBuTableHtml(g.lines, 'ord-table')}`;
+        }
+      }
+      return `${orderLinesTableHtml(o.lines)}${bu.length ? `<div style="font-weight:700;margin:14px 0 6px">Phiếu bổ sung thiếu</div>${pickBuTableHtml(bu, 'ord-table')}` : ''}${orderShortagesHtml(o)}`;
     }
 
     async function deleteOrder(id) {
@@ -2653,14 +2964,115 @@
       try { localStorage.setItem('pxkShowShortage', on ? '1' : '0'); } catch (e) {}
     }
 
-    function exportOrderPDF(id) {
+    function exportOrderPDF(id, asPrint, buLines, only) { // only: 'main' = chỉ phiếu xuất kho gốc; 'bu:YYYY-MM-DD' = chỉ phiếu pick bù của ngày đó; // buLines: chỉ in các dòng pick bù // asPrint = true: In trực tiếp (cùng mẫu phiếu với PDF)
       const o = (state.outboundOrders || []).find(x => x.id === id);
       if (!o) return;
-      const total = o.lines.reduce((s, l) => s + (Number(l.qtyPick) || 0), 0);
+      const onlyBu = typeof only === 'string' && only.startsWith('bu:');
+      const onlyKey = onlyBu ? only.slice(3) : '';
+      const lines = buLines || (only === 'main' ? o.lines.filter(l => !String(l.remark || '').startsWith('Pick bù ')) : o.lines);
+      const fileName = buLines ? `${o.code}_PickBu` : onlyBu ? `${o.code}_PickBu_${onlyKey.split('-').reverse().join('')}` : o.code;
+      const total = lines.reduce((s, l) => s + (Number(l.qtyPick) || 0), 0);
       const COMPANY_LOGO = 'data:image/png;base64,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';
 
+      const buPage = buLines || only === 'main' ? [] : (onlyBu ? groupPickBuByDate(allPickBuLines(o)).filter(g => g.key === onlyKey).flatMap(g => g.lines) : allPickBuLines(o));
+
+      const fmtNow = fmtDateTime(o.exportedAt);
+      const signHtml = `<div class="sign">
+    <div class="box">
+      <div class="role">Người pick hàng</div>
+      <div class="hint">(Ký, ghi rõ họ tên)</div>
+      <div class="space"></div>
+    </div>
+  </div>`;
+      const headHtml = (title) => `<div class="head">
+    <img class="logo" src="${COMPANY_LOGO}" alt="Vietstar Meiden" />
+    <h1>${title}</h1>
+    <div class="sub">Outbound Order</div>
+  </div>`;
+      const metaHtml = (exp) => `<div class="meta">
+    <div>Mã đơn: <b>${escapeHtml(o.code)}</b><br>Số DO: <b>${escapeHtml(o.doNo || '')}</b></div>
+    <div>Ngày giờ xuất: <b>${escapeHtml(exp)}</b></div>
+  </div>`;
+      const mainTable = (ls) => {
+        const tt = ls.reduce((s, l) => s + (Number(l.qtyPick) || 0), 0);
+        return `<table>
+    <colgroup>
+      <col style="width:13%"><col style="width:19%"><col style="width:19%"><col style="width:8%"><col style="width:8%"><col style="width:33%">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>Material</th>
+        <th>Material Description(EN)</th>
+        <th>Basic Mat.</th>
+        <th>Location</th>
+        <th class="num">Qty (Pick)</th>
+        <th>Remark</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${ls.map(l => `
+        <tr>
+          <td>${escapeHtml(l.material)}</td>
+          <td>${escapeHtml(l.description)}</td>
+          <td>${escapeHtml(l.basicMat)}</td>
+          <td>${escapeHtml(l.location)}</td>
+          <td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td>
+          <td>${escapeHtml(l.remark)}</td>
+        </tr>`).join('')}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="4" style="text-align:right">Tổng</td><td class="num">${tt.toLocaleString()}</td><td></td></tr>
+    </tfoot>
+  </table>`;
+      };
+      const shortageHtml = (!buLines && isShortageOnPXK() && (o.shortages || []).length) ? `
+  <div style="font-weight:700;margin:16px 0 6px">Theo dõi hàng thiếu</div>
+  <table>
+    <thead><tr><th>Material</th><th>Material Description(EN)</th><th class="num">Yêu cầu</th><th class="num">Đã pick</th><th class="num">Còn thiếu</th></tr></thead>
+    <tbody>
+      ${o.shortages.map(x => `
+        <tr>
+          <td>${escapeHtml(x.material)}</td>
+          <td>${escapeHtml(x.description)}</td>
+          <td class="num">${x.required.toLocaleString()}</td>
+          <td class="num">${x.picked.toLocaleString()}</td>
+          <td class="num"><b>${x.shortage.toLocaleString()}</b></td>
+        </tr>`).join('')}
+    </tbody>
+  </table>` : '';
+      const pageBreak = 'break-before:page;page-break-before:always';
+
+      /* Tách phiếu pick bù theo ngày thực tế; "Ngày giờ xuất" của mỗi phiếu = giờ pick bù thực tế */
+      const sheets = [];
+      if (buLines) {
+        groupPickBuByDate(buLines, fmtNow).forEach((g, idx) => {
+          sheets.push(`<div style="${idx ? pageBreak : ''}">
+  ${headHtml('PHIẾU XUẤT KHO - BỔ SUNG THIẾU')}
+  ${metaHtml(g.text)}
+  ${mainTable(g.lines)}
+  ${signHtml}
+</div>`);
+        });
+      } else {
+        if (!onlyBu) sheets.push(`<div>
+  ${headHtml('PHIẾU XUẤT KHO')}
+  ${metaHtml(fmtNow)}
+  ${mainTable(lines)}
+  ${shortageHtml}
+  ${signHtml}
+</div>`);
+        groupPickBuByDate(buPage, fmtNow).forEach(g => {
+          sheets.push(`<div style="${sheets.length ? pageBreak : ''}">
+  ${headHtml('PHIẾU XUẤT KHO - BỔ SUNG THIẾU')}
+  ${metaHtml(g.text)}
+  ${pickBuTableHtml(g.lines, '')}
+  ${signHtml}
+</div>`);
+        });
+      }
+
       const html = `<!DOCTYPE html>
-<html lang="vi"><head><meta charset="UTF-8"><title>${escapeHtml(o.code)}</title>
+<html lang="vi"><head><meta charset="UTF-8"><title>${escapeHtml(fileName)}</title>
 <style>
   @page { size: A4 landscape; margin: 14mm; @bottom-right { content: "Trang " counter(page) " / " counter(pages); font-family: "Segoe UI", Arial, sans-serif; font-size: 10px; color: #475569; } }
   * { box-sizing: border-box; }
@@ -2683,66 +3095,7 @@
   .sign .hint { color: #64748b; font-style: italic; font-size: 11px; }
   .sign .space { height: 70px; }
 </style></head><body>
-  <div class="head">
-    <img class="logo" src="${COMPANY_LOGO}" alt="Vietstar Meiden" />
-    <h1>PHIẾU XUẤT KHO</h1>
-    <div class="sub">Outbound Order</div>
-  </div>
-  <div class="meta">
-    <div>Mã đơn: <b>${escapeHtml(o.code)}</b><br>Số DO: <b>${escapeHtml(o.doNo || '')}</b></div>
-    <div>Ngày giờ xuất: <b>${escapeHtml(fmtDateTime(o.exportedAt))}</b></div>
-  </div>
-  <table>
-    <colgroup>
-      <col style="width:13%"><col style="width:19%"><col style="width:19%"><col style="width:8%"><col style="width:8%"><col style="width:33%">
-    </colgroup>
-    <thead>
-      <tr>
-        <th>Material</th>
-        <th>Material Description(EN)</th>
-        <th>Basic Mat.</th>
-        <th>Location</th>
-        <th class="num">Qty (Pick)</th>
-        <th>Remark</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${o.lines.map(l => `
-        <tr>
-          <td>${escapeHtml(l.material)}</td>
-          <td>${escapeHtml(l.description)}</td>
-          <td>${escapeHtml(l.basicMat)}</td>
-          <td>${escapeHtml(l.location)}</td>
-          <td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td>
-          <td>${escapeHtml(l.remark)}</td>
-        </tr>`).join('')}
-    </tbody>
-    <tfoot>
-      <tr><td colspan="4" style="text-align:right">Tổng</td><td class="num">${total.toLocaleString()}</td><td></td></tr>
-    </tfoot>
-  </table>
-  ${isShortageOnPXK() && (o.shortages || []).length ? `
-  <div style="font-weight:700;margin:16px 0 6px">Theo dõi hàng thiếu</div>
-  <table>
-    <thead><tr><th>Material</th><th>Material Description(EN)</th><th class="num">Yêu cầu</th><th class="num">Đã pick</th><th class="num">Còn thiếu</th></tr></thead>
-    <tbody>
-      ${o.shortages.map(x => `
-        <tr>
-          <td>${escapeHtml(x.material)}</td>
-          <td>${escapeHtml(x.description)}</td>
-          <td class="num">${x.required.toLocaleString()}</td>
-          <td class="num">${x.picked.toLocaleString()}</td>
-          <td class="num"><b>${x.shortage.toLocaleString()}</b></td>
-        </tr>`).join('')}
-    </tbody>
-  </table>` : ''}
-  <div class="sign">
-    <div class="box">
-      <div class="role">Người pick hàng</div>
-      <div class="hint">(Ký, ghi rõ họ tên)</div>
-      <div class="space"></div>
-    </div>
-  </div>
+  ${sheets.join('')}
 </body></html>`;
 
       const iframe = document.createElement('iframe');
@@ -2754,7 +3107,7 @@
       idoc.close();
 
       const prevTitle = document.title;
-      document.title = o.code; // tên file PDF mặc định
+      document.title = fileName; // tên file PDF mặc định
       let cleaned = false;
       const cleanup = () => {
         if (cleaned) return;
@@ -2768,7 +3121,7 @@
         iframe.contentWindow.print();
         setTimeout(cleanup, 120000);
       }, 300);
-      showToast('Trong hộp thoại in, chọn "Lưu dưới dạng PDF" để tải file.', 'info');
+      showToast(asPrint ? 'Đang mở hộp thoại in phiếu xuất kho...' : 'Trong hộp thoại in, chọn "Lưu dưới dạng PDF" để tải file.', 'info');
     }
 
     /* Excel / CSV Template Download & Import */
@@ -2811,7 +3164,7 @@
           .filter(r => matchesSearch([r.material, r.description, r.basicMat]))
           .map(r => [r.material, r.description, r.basicMat]);
       } else if (tab === 'inventory') {
-        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty ( Sys )', 'Qty ( Act)', 'Remain (sys)', 'Remain (Act)', 'Remark'];
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty ( Sys )', 'Qty ( Act)', 'Remain (sys)', 'Remain (Act)', 'Remark', 'Ngày giờ'];
         const pickIx = buildPickIndex();
         rows = state.inventory.map(r => {
           const picked = pickedFast(pickIx, r.material, r.location);
@@ -2820,32 +3173,32 @@
           return { ...r, qtySys, qtyAct, remainSys: qtySys - picked, remainAct: qtyAct - picked };
         }).filter(r => r.remainSys !== 0).filter(r => matchesSearch([
           r.material, r.description, r.basicMat, r.location,
-          r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark
-        ])).map(r => [r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark]);
+          r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark, fmtDateTime(createdAtOf(r))
+        ])).map(r => [r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark, fmtDateTime(createdAtOf(r))]);
       } else if (tab === 'outbound') {
-        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty (Pick)', 'Remark'];
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty (Pick)', 'Remark', 'Ngày giờ'];
         rows = state.outbound.map(r => ({
           ...r,
           qtySys: getInventorySysQty(r.material, r.location),
           qtyPick: Number(r.qtyPick) || 0
         })).filter(r => matchesSearch([
-          r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyPick, r.remark
-        ])).map(r => [r.material, r.description, r.basicMat, r.location, r.qtyPick, r.remark]);
+          r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyPick, r.remark, fmtDateTime(createdAtOf(r))
+        ])).map(r => [r.material, r.description, r.basicMat, r.location, r.qtyPick, r.remark, fmtDateTime(createdAtOf(r))]);
       } else if (tab === 'inbound') {
-        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Remark', 'Ngày tạo'];
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Remark', 'Ngày tạo', 'Trạng thái'];
         rows = state.inbound
-          .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.location, r.qty, r.remark, fmtDateTime(createdAtOf(r))]))
-          .map(r => [r.material, r.description, r.basicMat, r.location, Number(r.qty) || 0, r.remark, fmtDateTime(createdAtOf(r))]);
+          .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.location, r.qty, r.remark, fmtDateTime(createdAtOf(r)), inboundIsDone(r) ? 'Done' : 'Pending']))
+          .map(r => [r.material, r.description, r.basicMat, r.location, Number(r.qty) || 0, r.remark, fmtDateTime(createdAtOf(r)), inboundIsDone(r) ? 'Done' : 'Pending']);
       } else if (tab === 'transfer') {
         headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location form', 'Location to', 'Qty', 'Trạng thái', 'Ngày tạo'];
         rows = state.transfer
           .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.locFrom, r.locTo, r.qty, r.status, fmtDateTime(createdAtOf(r))]))
           .map(r => [r.material, r.description, r.basicMat, r.locFrom, r.locTo, Number(r.qty) || 0, r.status || 'Pending', fmtDateTime(createdAtOf(r))]);
       } else if (tab === 'putaway') {
-        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Trạng thái'];
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Trạng thái', 'Remark', 'Ngày giờ', 'Nhắc pick thiếu'];
         rows = state.putaway
-          .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.location, r.qty, r.status]))
-          .map(r => [r.material, r.description, r.basicMat, r.location, Number(r.qty) || 0, r.status || 'Pending']);
+          .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.location, r.qty, r.status, r.remark, fmtDateTime(createdAtOf(r))]))
+          .map(r => [r.material, r.description, r.basicMat, r.location, Number(r.qty) || 0, r.status || 'Pending', r.remark || '', fmtDateTime(createdAtOf(r)), (() => { const i = putawayShortInfo(r.material); return i ? i.hits.map(h => `${h.code} (thiếu ${h.shortage})`).join(', ') : ''; })()]);
       }
 
       return { headers, rows };
@@ -2982,14 +3335,15 @@
               const location = String(pickCol(r, ['Location', 'Loc'])).trim();
               const qty = Number(pickCol(r, ['Qty', 'Quantity'])) || 0;
               const remark = String(pickCol(r, ['Remark', 'Note'])).trim();
+              const inStatus = (String(pickCol(r, ['Trạng thái', 'Trang thai', 'Status'])).trim().toLowerCase() === 'done' && qty > 0) ? 'Done' : 'Pending';
 
               const newRecord = {
                 id: `i_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                 createdAt: new Date().toISOString(),
-                material, description, basicMat, location, qty, remark
+                material, description, basicMat, location, qty, remark, status: inStatus
               };
               newInbound.push(newRecord);
-              syncInboundToInventory(newRecord); // giống logic thêm Inbound thủ công: tự cộng vào Inventory
+              if (inStatus === 'Done') syncInboundToInventory(newRecord); // chỉ Done mới cộng vào Inventory
               importedCount++;
             });
             state.inbound = newInbound.reverse().concat(state.inbound);
@@ -3441,7 +3795,7 @@
     };
   </script>
 
-  <!-- ===== Bổ sung: Tag 7 – Cảnh báo vật tư (đỏ / vàng / xanh) ===== -->
+  <!-- ===== Bổ sung: Tag 7 – Material Alert (đỏ / vàng / xanh) ===== -->
   <style>
     .tab-badge.alert-red { background: #dc2626 !important; color: #fff !important; }
     .al-bar { position: relative; height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; min-width: 90px; }
@@ -3468,9 +3822,9 @@
     const alertNotified = new Set();
 
     TAB_META.alert = {
-      title: 'Cảnh báo vật tư',
+      title: 'Material Alert',
       icon: 'fa-bell',
-      desc: 'Cảnh báo vật tư xuất tần suất cao dựa trên Outbound và tồn kho.',
+      desc: 'Material Alert xuất tần suất cao dựa trên Outbound và tồn kho.',
       importable: false
     };
 
@@ -3567,7 +3921,7 @@
     function enableAlertPush() {
       if (!('Notification' in window)) { showToast('Trình duyệt không hỗ trợ thông báo đẩy.', 'error'); return; }
       Notification.requestPermission().then(p => {
-        showToast(p === 'granted' ? 'Đã bật thông báo đẩy cảnh báo vật tư.' : 'Thông báo đẩy chưa được cho phép.', p === 'granted' ? 'success' : 'warning');
+        showToast(p === 'granted' ? 'Đã bật thông báo đẩy Material Alert.' : 'Thông báo đẩy chưa được cho phép.', p === 'granted' ? 'success' : 'warning');
         if (p === 'granted') { alertNotified.clear(); checkLowStockAlerts(); }
       });
     }
@@ -3593,7 +3947,7 @@
       const names = fresh.slice(0, 5).map(r => `${r.material} (${fmtPct(r.pct)}%)`).join(', ') + (fresh.length > 5 ? ` và ${fresh.length - 5} mã khác` : '');
       const msg = `Vật tư xuất nhiều sắp hết: ${names}. Vui lòng đặt thêm vật tư!`;
       alertToast(msg);
-      try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Cảnh báo vật tư – WMS PRO', { body: msg }); } catch (e) {}
+      try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Material Alert – WMS PRO', { body: msg }); } catch (e) {}
     }
 
     const alOriginalBadges = renderBadgesAndKPI;
@@ -3845,7 +4199,7 @@
     .date-group-row .dg-refill { background: rgba(220, 252, 231, 0.85); }
     .ord-short-tag { background: rgba(254, 226, 226, 0.85); }
 
-    /* Cảnh báo vật tư */
+    /* Material Alert */
     .al-toolbar { background: rgba(255, 255, 255, 0.38); border-bottom: 1px solid rgba(255, 255, 255, 0.7); }
     .al-bar { background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.10); }
     .al-red { background: rgba(254, 226, 226, 0.85); }
@@ -3967,5 +4321,440 @@
       .btn:hover, .tab-btn:hover, .kpi-card:hover { transform: none; }
     }
   </style>
+
+  <!-- ===== Bổ sung: Click vào mã Material để copy ===== -->
+  <style>
+    #tableBody .code-badge { cursor: copy; }
+    #tableBody .code-badge:hover { filter: brightness(0.95); }
+  </style>
+  <script>
+    (function () {
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        return ok;
+      }
+      function copyText(text) {
+        const done = ok => showToast(ok ? `Đã copy: ${text}` : 'Không copy được, hãy thử lại!', ok ? 'success' : 'error');
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => done(true), () => done(fallbackCopy(text)));
+        } else {
+          done(fallbackCopy(text));
+        }
+      }
+      document.getElementById('tableBody').addEventListener('click', function (e) {
+        const badge = e.target.closest('.code-badge');
+        if (!badge) return;
+        const text = (badge.textContent || '').trim();
+        if (text) copyText(text);
+      });
+    })();
+  </script>
+
+  <!-- ===== Bổ sung: Thanh cuộn ngang (trên + dưới) cho bảng của tất cả các tab ===== -->
+  <style>
+    .table-topscroll { overflow-x: auto; overflow-y: hidden; height: 16px; margin: 0 22px; display: none; }
+    .table-topscroll > div { height: 1px; }
+    .table-wrap, .table-topscroll { scrollbar-width: auto; scrollbar-color: rgba(79, 70, 229, 0.55) rgba(226, 232, 240, 0.75); }
+    .table-wrap::-webkit-scrollbar, .table-topscroll::-webkit-scrollbar { height: 12px; }
+    .table-wrap::-webkit-scrollbar-track, .table-topscroll::-webkit-scrollbar-track { background: rgba(226, 232, 240, 0.75); border-radius: 999px; }
+    .table-wrap::-webkit-scrollbar-thumb, .table-topscroll::-webkit-scrollbar-thumb { background: rgba(79, 70, 229, 0.55); border-radius: 999px; }
+    .table-wrap::-webkit-scrollbar-thumb:hover, .table-topscroll::-webkit-scrollbar-thumb:hover { background: rgba(79, 70, 229, 0.8); }
+  </style>
+  <script>
+    (function () {
+      const top = document.getElementById('tableTopScroll');
+      const wrap = document.querySelector('.table-wrap');
+      if (!top || !wrap) return;
+      const inner = top.firstElementChild;
+      let lock = false;
+
+      function refresh() {
+        const need = wrap.scrollWidth > wrap.clientWidth + 1;
+        top.style.display = need ? 'block' : 'none';
+        // thanh trên nằm trong lề 22px nên chiều rộng cuộn = scrollWidth - 44px lề của bảng
+        inner.style.width = Math.max(wrap.scrollWidth - 44, 0) + 'px';
+        top.scrollLeft = wrap.scrollLeft;
+      }
+      top.addEventListener('scroll', () => { if (lock) return; lock = true; wrap.scrollLeft = top.scrollLeft; lock = false; });
+      wrap.addEventListener('scroll', () => { if (lock) return; lock = true; top.scrollLeft = wrap.scrollLeft; lock = false; });
+
+      if (window.ResizeObserver) {
+        const ro = new ResizeObserver(refresh);
+        ro.observe(wrap);
+        const tbl = wrap.querySelector('table');
+        if (tbl) ro.observe(tbl);
+      }
+      new MutationObserver(refresh).observe(wrap, { childList: true, subtree: true });
+      window.addEventListener('resize', refresh);
+      refresh();
+    })();
+  </script>
+
+  <!-- ===== Bổ sung: Ô Remark co giãn theo văn bản ở các tab ===== -->
+  <style>
+    /* Không xuống dòng: mọi ô của bảng (kể cả Remark) tự co giãn theo độ dài văn bản trên 1 dòng; bảng quá rộng thì cuộn ngang */
+    .table-wrap table th, .table-wrap table td { white-space: nowrap; }
+    th.col-remark, td.col-remark { width: auto; min-width: 110px; max-width: none; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+    td.col-remark input { width: 100%; min-width: 160px; box-sizing: border-box; }
+  </style>
+
+  <!-- ===== Bổ sung: Tab Unplanned GI (chỉ theo dõi chứng từ, KHÔNG trừ tồn kho) ===== -->
+  <style>
+    #hangingModal .ord-table { min-width: 860px; }
+    #hangingModal .hg-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    #hangingModal .hg-head input { width: 100%; box-sizing: border-box; }
+    tr.hg-late td { background: #fff7f7; }
+  </style>
+  <div class="modal-backdrop" id="hangingModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h3 id="hgTitle"></h3>
+        <button class="modal-close" onclick="hgClose()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="order-body">
+        <div class="hg-head">
+          <div class="form-group"><label>Ngày yêu cầu *</label><input type="date" id="hgReqDate" /></div>
+          <div class="form-group"><label>Ngày giờ xuất *</label><input type="datetime-local" id="hgOutAt" /></div>
+          <div class="form-group"><label>Người yêu cầu *</label><input type="text" id="hgRequester" autocomplete="off" /></div>
+          <div class="form-group"><label>Ghi chú</label><input type="text" id="hgNote" autocomplete="off" /></div>
+          <div class="form-group"><label>Số PO/DO</label><input type="text" id="hgDocNo" autocomplete="off" /></div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="ord-table">
+            <thead><tr><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th>Qty (Pick)</th><th></th></tr></thead>
+            <tbody id="hgLines"></tbody>
+          </table>
+        </div>
+        <datalist id="hgMaterialList"></datalist>
+        <button type="button" class="btn btn-outline btn-sm" id="hgAddLine" style="margin-top:12px" onclick="hgAddLine()"><i class="fa-solid fa-plus"></i> Thêm dòng hàng</button>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="hgClose()">Hủy</button>
+        <button type="button" class="btn btn-primary" onclick="hgSave()"><i class="fa-solid fa-floppy-disk"></i> Lưu</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const HG_LATE_DAYS = 3;          // PENDING từ số ngày này trở lên sẽ tô đỏ
+    const HG_REMIND_MINUTES = 60;    // chu kỳ nhắc lại
+    let hgLines = [], hgEditId = null, hgLastRemind = 0;
+
+    TAB_META.hanging = { title: 'Unplanned GI', icon: 'fa-hourglass-half', desc: 'Hàng đã xuất, chờ bổ sung chứng từ.', importable: false };
+
+    const hgList = () => state.hanging || [];
+    const hgDone = r => !!String(r.docNo || '').trim();
+
+    /* Số ngày lịch: PENDING tính đến hôm nay, DONE chốt tại ngày bổ sung chứng từ */
+    function hgDays(r) {
+      const [y, m, d] = String(r.reqDate).split('-').map(Number);
+      const end = hgDone(r) && r.doneAt ? new Date(r.doneAt) : new Date();
+      const n = Math.round((Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()) - Date.UTC(y, m - 1, d)) / 86400000);
+      return Number.isFinite(n) ? Math.max(n, 0) : 0;
+    }
+    const hgDateVN = s => String(s || '').split('-').reverse().join('/');
+
+    function hgFiltered() {
+      return hgList()
+        .filter(r => matchesSearch([r.material, r.description, r.basicMat, r.location, r.qtyPick, hgDateVN(r.reqDate), fmtDateTime(r.outAt), r.requester, r.note, r.docNo, hgDone(r) ? 'DONE' : 'PENDING']))
+        .sort((a, b) => hgDone(a) - hgDone(b) || hgDays(b) - hgDays(a) || new Date(b.outAt) - new Date(a.outAt));
+    }
+
+    const hgOriginalRenderTable = renderTableOnly;
+    renderTableOnly = function (...args) {
+      if (currentTab !== 'hanging') return hgOriginalRenderTable.apply(this, args);
+      const thead = document.getElementById('tableHead'), tbody = document.getElementById('tableBody');
+      document.getElementById('pager').innerHTML = '';
+      thead.innerHTML = `<tr><th>#</th><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th>
+        <th class="num">Qty (Pick)</th><th>Ngày yêu cầu</th><th>Ngày giờ xuất</th><th>Người yêu cầu</th><th class="col-remark">Ghi chú</th>
+        <th>Số chứng từ</th><th>Trạng thái</th><th class="num">Số ngày</th><th>Thao tác</th></tr>`;
+      const rows = hgFiltered();
+      if (!rows.length) return renderEmpty(tbody, 14);
+      tbody.innerHTML = rows.map((r, i) => {
+        const done = hgDone(r), days = hgDays(r), late = !done && days >= HG_LATE_DAYS;
+        return `<tr class="${late ? 'hg-late' : ''}">
+          <td>${i + 1}</td>
+          <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+          <td>${escapeHtml(r.description)}</td>
+          <td>${escapeHtml(r.basicMat)}</td>
+          <td>${escapeHtml(r.location)}</td>
+          <td class="num">${(Number(r.qtyPick) || 0).toLocaleString()}</td>
+          <td>${escapeHtml(hgDateVN(r.reqDate))}</td>
+          <td>${escapeHtml(fmtDateTime(r.outAt))}</td>
+          <td>${escapeHtml(r.requester)}</td>
+          <td class="col-remark">${escapeHtml(r.note)}</td>
+          <td>${escapeHtml(r.docNo)}</td>
+          <td><span class="al-tag ${done ? 'al-green' : late ? 'al-red' : 'al-yellow'}">${done ? 'DONE' : 'PENDING'}</span></td>
+          <td class="num"><b>${days}</b> ngày</td>
+          <td>
+            ${done ? '' : `<button class="btn btn-success btn-sm" onclick="hgOpen('${r.id}', true)" title="Bổ sung chứng từ" aria-label="Bổ sung chứng từ"><i class="fa-solid fa-file-circle-check"></i></button>`}
+            <button class="btn btn-outline btn-sm" onclick="hgOpen('${r.id}')" title="Sửa" aria-label="Sửa"><i class="fa-solid fa-pen"></i></button>
+            <button class="btn btn-danger-ghost" onclick="hgDelete('${r.id}')" title="Xóa" aria-label="Xóa"><i class="fa-solid fa-trash"></i></button>
+          </td></tr>`;
+      }).join('');
+    };
+
+    const hgOriginalRenderCurrent = renderCurrentTab;
+    renderCurrentTab = function (...args) {
+      hgOriginalRenderCurrent.apply(this, args);
+      if (currentTab !== 'hanging') return;
+      document.getElementById('addRowBtn').style.display = 'none';
+      document.getElementById('outboundControls').innerHTML = `
+        <button class="btn btn-outline" onclick="hgEnablePush()" title="Bật thông báo đẩy" aria-label="Bật thông báo đẩy"><i class="fa-solid fa-bell"></i></button>
+        <button class="btn btn-primary" onclick="hgOpen()" title="Thêm phiếu Unplanned GI" aria-label="Thêm phiếu Unplanned GI"><i class="fa-solid fa-plus"></i></button>`;
+    };
+
+    const hgBlank = () => ({ material: '', description: '', basicMat: '', location: '', qtyPick: '' });
+
+    function hgOpen(id, focusDoc) {
+      const r = id ? hgList().find(x => x.id === id) : null;
+      hgEditId = r ? r.id : null;
+      const now = new Date(), local = toLocalInputValue(now);
+      const set = (el, v) => document.getElementById(el).value = v || '';
+      set('hgReqDate', r ? r.reqDate : local.slice(0, 10));
+      set('hgOutAt', r ? toLocalInputValue(new Date(r.outAt)) : local);
+      set('hgRequester', r?.requester); set('hgNote', r?.note); set('hgDocNo', r?.docNo);
+      hgLines = [r ? { material: r.material, description: r.description, basicMat: r.basicMat, location: r.location, qtyPick: r.qtyPick } : hgBlank()];
+      const codes = new Set([...state.master, ...state.inventory].map(x => String(x.material || '').trim()).filter(Boolean));
+      document.getElementById('hgMaterialList').innerHTML = [...codes].map(c => `<option value="${escapeHtml(c)}"></option>`).join('');
+      document.getElementById('hgTitle').textContent = r ? 'Cập nhật phiếu Unplanned GI' : 'Thêm phiếu Unplanned GI';
+      document.getElementById('hgAddLine').style.display = r ? 'none' : '';
+      hgRenderLines();
+      document.getElementById('hangingModal').classList.add('open');
+      if (focusDoc) setTimeout(() => document.getElementById('hgDocNo').focus(), 50);
+    }
+    function hgClose() { document.getElementById('hangingModal').classList.remove('open'); }
+
+    function hgRenderLines() {
+      const cell = (l, i, k, extra = '') => `<td><input id="hg_${k}_${i}" value="${escapeHtml(l[k])}" oninput="hgInput(${i}, '${k}', this.value)" ${extra} /></td>`;
+      document.getElementById('hgLines').innerHTML = hgLines.map((l, i) => `<tr>
+        ${cell(l, i, 'material', 'list="hgMaterialList"')}${cell(l, i, 'description')}${cell(l, i, 'basicMat')}${cell(l, i, 'location')}
+        ${cell(l, i, 'qtyPick', 'type="number" min="0" step="any" class="qty"')}
+        <td>${hgEditId ? '' : `<button type="button" class="btn btn-danger-ghost" onclick="hgRemoveLine(${i})" title="Xóa dòng"><i class="fa-solid fa-trash"></i></button>`}</td></tr>`).join('');
+    }
+    function hgAddLine() { hgLines.push(hgBlank()); hgRenderLines(); }
+    function hgRemoveLine(i) { hgLines.splice(i, 1); if (!hgLines.length) hgLines.push(hgBlank()); hgRenderLines(); }
+
+    /* Tự điền mô tả / Basic Mat. / Location từ Master và Inventory (chỉ đọc) */
+    function hgInput(i, key, val) {
+      const l = hgLines[i]; l[key] = val;
+      if (key !== 'material') return;
+      const m = findMaster(val), inv = state.inventory.find(x => normKey(x.material) === normKey(val));
+      l.description = m?.description || inv?.description || '';
+      l.basicMat = m?.basicMat || inv?.basicMat || '';
+      l.location = getStockLocations(val)[0]?.location || inv?.location || '';
+      ['description', 'basicMat', 'location'].forEach(k => setLineField(`hg_${k}_${i}`, l[k]));
+    }
+
+    async function hgSave() {
+      const v = id => document.getElementById(id).value.trim();
+      const reqDate = v('hgReqDate'), outAt = v('hgOutAt'), requester = v('hgRequester'), note = v('hgNote'), docNo = v('hgDocNo');
+      if (!reqDate || !outAt || !requester) { showToast('Vui lòng nhập Ngày yêu cầu, Ngày giờ xuất và Người yêu cầu!', 'error'); return; }
+      const lines = hgLines.filter(l => String(l.material).trim() || l.qtyPick);
+      if (!lines.length || lines.some(l => !String(l.material).trim() || !(Number(l.qtyPick) > 0))) {
+        showToast('Mỗi dòng cần có Material và Qty (Pick) lớn hơn 0!', 'error'); return;
+      }
+      const head = { reqDate, outAt: new Date(outAt).toISOString(), requester, note, docNo };
+      const clean = l => ({ ...l, material: normKey(l.material), qtyPick: Number(l.qtyPick) });
+      if (!state.hanging) state.hanging = [];
+      if (hgEditId) {
+        const r = state.hanging.find(x => x.id === hgEditId);
+        if (!r) return;
+        const newlyDone = !hgDone(r) && !!docNo;
+        const siblings = newlyDone ? state.hanging.filter(x => x !== r && x.batch === r.batch && !hgDone(x)) : [];
+        Object.assign(r, clean(lines[0]), head, { doneAt: docNo ? (r.doneAt || new Date().toISOString()) : '' });
+        if (siblings.length && confirm(`Áp dụng số chứng từ ${docNo} cho ${siblings.length} dòng còn PENDING cùng phiếu?`)) {
+          siblings.forEach(x => Object.assign(x, { docNo, doneAt: r.doneAt }));
+        }
+      } else {
+        const batch = `hgb_${Date.now()}`;
+        state.hanging.unshift(...lines.map(l => ({
+          id: `h_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, batch,
+          ...clean(l), ...head, doneAt: docNo ? new Date().toISOString() : ''
+        })));
+      }
+      await saveState();
+      hgClose();
+      renderCurrentTab();
+      showToast('Đã lưu phiếu Unplanned GI.', 'success');
+    }
+
+    async function hgDelete(id) {
+      if (!confirm('Xóa dòng Unplanned GI này?')) return;
+      state.hanging = hgList().filter(x => x.id !== id);
+      await saveState();
+      renderCurrentTab();
+    }
+
+    const hgOriginalExport = getExportData;
+    getExportData = function (tab) {
+      if (tab !== 'hanging') return hgOriginalExport.apply(this, arguments);
+      const headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty (Pick)', 'Ngày yêu cầu', 'Ngày giờ xuất', 'Người yêu cầu', 'Ghi chú', 'Số chứng từ', 'Trạng thái', 'Số ngày'];
+      const rows = hgFiltered().map(r => [r.material, r.description, r.basicMat, r.location, r.qtyPick, hgDateVN(r.reqDate), fmtDateTime(r.outAt), r.requester, r.note, r.docNo, hgDone(r) ? 'DONE' : 'PENDING', hgDays(r)]);
+      return { headers, rows };
+    };
+
+    function hgUpdateBadge() {
+      const n = hgList().filter(r => !hgDone(r)).length, b = document.getElementById('badge-hanging');
+      if (b) { b.textContent = n; b.classList.toggle('alert-red', n > 0); }
+    }
+    const hgOriginalBadges = renderBadgesAndKPI;
+    renderBadgesAndKPI = function (...args) {
+      const r = hgOriginalBadges.apply(this, args);
+      hgUpdateBadge();
+      return r;
+    };
+
+    /* Nhắc nhở: khi mở trang / đăng nhập, sau đó lặp lại theo chu kỳ */
+    function hgRemind() {
+      if (!getSessionUser()) { hgLastRemind = 0; return; }
+      if (Date.now() - hgLastRemind < HG_REMIND_MINUTES * 60000) return;
+      const pending = hgList().filter(r => !hgDone(r)).sort((a, b) => hgDays(b) - hgDays(a));
+      if (!pending.length) return;
+      hgLastRemind = Date.now();
+      const top = pending.slice(0, 3).map(r => `${r.material} – ${r.requester} (${hgDays(r)} ngày)`).join('; ');
+      const msg = `Còn ${pending.length} dòng Unplanned GI chưa có chứng từ: ${top}${pending.length > 3 ? '…' : ''}`;
+      alertToast(msg);
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const n = new Notification('Nhắc bổ sung chứng từ – WMS PRO', { body: msg, tag: 'wms-hanging' });
+          n.onclick = () => { window.focus(); switchTab('hanging'); n.close(); };
+        }
+      } catch (e) {}
+    }
+    function hgEnablePush() {
+      if (!('Notification' in window)) { showToast('Trình duyệt không hỗ trợ thông báo đẩy.', 'error'); return; }
+      Notification.requestPermission().then(p => {
+        showToast(p === 'granted' ? 'Đã bật thông báo đẩy.' : 'Thông báo đẩy chưa được cho phép.', p === 'granted' ? 'success' : 'warning');
+        if (p === 'granted') { hgLastRemind = 0; hgRemind(); }
+      });
+    }
+    setTimeout(() => { hgUpdateBadge(); hgRemind(); }, 1500);
+    setInterval(hgRemind, 15000);
+  </script>
+  <!-- ===== Bổ sung: Phiếu xuất kho - Unplanned GI (chỉ đọc dữ liệu Unplanned GI, không ghi, không trừ tồn) ===== -->
+  <script>
+    /* Số phiếu tạm suy ra từ mã đợt nhập nên in lại vẫn giữ nguyên số */
+    function hgSlipNo(r) {
+      const t = Number(String(r.batch || '').split('_')[1]);
+      const d = new Date(t || r.outAt), p = n => String(n).padStart(2, '0');
+      return `XT-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    }
+
+    function hgPrintSlip(id) {
+      const first = hgList().find(x => x.id === id);
+      if (!first) return;
+      const lines = first.batch ? hgList().filter(x => x.batch === first.batch) : [first];
+      const e = v => escapeHtml(String(v ?? ''));
+      const uniq = k => [...new Set(lines.map(l => String(l[k] || '').trim()).filter(Boolean))].join(', ');
+      const total = lines.reduce((s, l) => s + (Number(l.qtyPick) || 0), 0);
+      const logo = (String(exportOrderPDF).match(/data:image\/png;base64,[A-Za-z0-9+\/=]+/) || [])[0];
+      const no = hgSlipNo(first), docs = uniq('docNo');
+      const sign = ['Người yêu cầu', 'Người pick hàng', 'Thủ kho']
+        .map(role => `<div class="box"><b>${role}</b><i>(Ký, ghi rõ họ tên)</i></div>`).join('');
+
+      const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${e(no)}</title><style>
+  @page { size: A4 landscape; margin: 14mm; @bottom-right { content: "Trang " counter(page) " / " counter(pages); font-family: "Segoe UI", Arial, sans-serif; font-size: 10px; color: #475569; } }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; font-size: 12px; margin: 0; }
+  .head { position: relative; min-height: 60px; text-align: center; }
+  .head img { position: absolute; left: 0; top: 0; height: 56px; }
+  h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: 1px; }
+  .sub { color: #475569; }
+  .meta { display: flex; justify-content: space-between; gap: 24px; margin: 8px 0 12px; font-size: 13px; line-height: 1.6; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td { border: 1px solid #94a3b8; padding: 6px 8px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  th { background: #e2e8f0; }
+  .num { text-align: right; }
+  tr, .sign { page-break-inside: avoid; }
+  tfoot td { font-weight: 700; background: #f1f5f9; }
+  .sign { display: flex; justify-content: space-between; margin-top: 28px; padding-bottom: 70px; }
+  .box { width: 220px; text-align: center; }
+  .box b, .box i { display: block; }
+  .box i { color: #64748b; font-size: 11px; }
+</style></head><body>
+  <div class="head">${logo ? `<img src="${logo}" alt="Vietstar Meiden">` : ''}
+    <h1>PHIẾU XUẤT KHO</h1><div class="sub">(Unplanned Goods Issue Note)</div></div>
+  <div class="meta">
+    <div>Số phiếu: <b>${e(no)}</b><br>Người yêu cầu: <b>${e(uniq('requester'))}</b><br>Số PO/DO: <b>${docs ? e(docs) : '....................'}</b></div>
+    <div>Ngày yêu cầu: <b>${e(hgDateVN(first.reqDate))}</b><br>Ngày giờ xuất: <b>${e(fmtDateTime(first.outAt))}</b></div>
+  </div>
+  <table>
+    <colgroup><col style="width:5%"><col style="width:14%"><col style="width:25%"><col style="width:17%"><col style="width:10%"><col style="width:9%"><col style="width:20%"></colgroup>
+    <thead><tr><th>STT</th><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty (Pick)</th><th>Ghi chú</th></tr></thead>
+    <tbody>${lines.map((l, i) => `<tr><td>${i + 1}</td><td>${e(l.material)}</td><td>${e(l.description)}</td><td>${e(l.basicMat)}</td><td>${e(l.location)}</td><td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td><td>${e(l.note)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="5" class="num">Tổng</td><td class="num">${total.toLocaleString()}</td><td></td></tr></tfoot>
+  </table>
+  <div class="sign">${sign}</div>
+</body></html>`;
+
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+      document.body.appendChild(frame);
+      const win = frame.contentWindow, prevTitle = document.title;
+      win.document.open(); win.document.write(html); win.document.close();
+      setTimeout(() => {
+        document.title = no; // tên file khi "Lưu dưới dạng PDF"
+        win.onafterprint = () => setTimeout(() => frame.remove(), 500);
+        win.focus(); win.print();
+        document.title = prevTitle;
+      }, 300);
+    }
+
+    /* Thêm nút in vào cột Thao tác, sau khi bảng Unplanned GI đã vẽ xong */
+    const hgSlipRenderTable = renderTableOnly;
+    renderTableOnly = function (...args) {
+      const result = hgSlipRenderTable.apply(this, args);
+      if (currentTab !== 'hanging') return result;
+      document.querySelectorAll('#tableBody button[onclick^="hgDelete("]').forEach(del => {
+        const id = del.getAttribute('onclick').split("'")[1];
+        del.insertAdjacentHTML('beforebegin',
+          `<button class="btn btn-outline btn-sm" onclick="hgPrintSlip('${id}')" title="In phiếu xuất kho" aria-label="In phiếu xuất kho"><i class="fa-solid fa-print"></i></button> `);
+      });
+      return result;
+    };
+  </script>
+  <!-- ===== Bổ sung: sắp xếp Unplanned GI theo Ngày giờ xuất (mới nhất trên cùng) ===== -->
+  <script>
+    const hgFilteredBeforeSort = hgFiltered;
+    hgFiltered = function () {
+      return hgFilteredBeforeSort().sort((a, b) => new Date(b.outAt) - new Date(a.outAt));
+    };
+  </script>
+  <!-- ===== Bổ sung: Unplanned GI gom theo ngày xuất, bấm vào ngày để mở ===== -->
+  <script>
+    const hgOpenDays = new Set();   // các ngày đang mở (mặc định đóng hết)
+    function hgToggleDay(day) {
+      hgOpenDays.has(day) ? hgOpenDays.delete(day) : hgOpenDays.add(day);
+      renderTableOnly();
+    }
+    const hgGroupRenderTable = renderTableOnly;
+    renderTableOnly = function (...args) {
+      const result = hgGroupRenderTable.apply(this, args);
+      if (currentTab !== 'hanging') return result;
+      const rows = hgFiltered(), trs = [...document.querySelectorAll('#tableBody tr')];
+      if (!rows.length) return result;
+      const dayOf = r => toLocalInputValue(new Date(r.outAt)).slice(0, 10);
+      const searching = rows.length < hgList().length; // đang tìm kiếm thì mở sẵn kết quả
+      let last = '';
+      rows.forEach((r, i) => {
+        const day = dayOf(r), open = searching || hgOpenDays.has(day);
+        if (day !== last) {
+          last = day;
+          const group = rows.filter(x => dayOf(x) === day), pending = group.filter(x => !hgDone(x)).length;
+          trs[i].insertAdjacentHTML('beforebegin', `<tr style="cursor:pointer" onclick="hgToggleDay('${day}')">
+            <td colspan="14"><button type="button" aria-expanded="${open}" style="background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer">
+              <i class="fa-solid fa-chevron-${open ? 'down' : 'right'}" style="width:16px"></i> <b>${hgDateVN(day)}</b></button>
+              &nbsp; ${group.length} dòng &nbsp; ${pending ? `<span class="al-tag al-yellow">${pending} PENDING</span>` : '<span class="al-tag al-green">DONE</span>'}</td></tr>`);
+        }
+        trs[i].style.display = open ? '' : 'none';
+      });
+      return result;
+    };
+  </script>
 </body>
 </html>
