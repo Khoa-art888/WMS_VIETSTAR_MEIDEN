@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ProWMS — Warehouse Management System</title>
+  <title>NKH WMS — Warehouse Management System</title>
   <!-- Font Awesome 6 -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <!-- SheetJS for Excel/CSV Import & Template Export -->
@@ -779,7 +779,7 @@
     <form class="login-card" onsubmit="return doLogin(event)" autocomplete="on">
       <div class="login-brand">
         <div class="lg"><i class="fa-solid fa-boxes-stacked"></i></div>
-        <div><div class="t">ProWMS</div><div class="s">Đăng nhập để tiếp tục</div></div>
+        <div><div class="t">NKH WMS</div><div class="s">Đăng nhập để tiếp tục</div></div>
       </div>
       <label for="loginUser">Tài khoản</label>
       <div class="inp"><i class="fa-solid fa-user"></i><input type="text" id="loginUser" autocomplete="username" autocapitalize="none" required /></div>
@@ -795,16 +795,34 @@
     <div class="brand">
       <div class="brand-logo"><i class="fa-solid fa-boxes-stacked"></i></div>
       <div>
-        <span class="brand-title">ProWMS</span>
+        <span class="brand-title">NKH WMS</span>
         <span class="brand-sub" style="display:none">Warehouse Management System • 6 Core Modules (IndexedDB)</span>
       </div>
     </div>
     <div class="topbar-actions">
       <div class="status-pill" style="display:none"><span class="status-dot"></span> IndexedDB Active</div>
+      <button type="button" class="user-chip" id="topbarHideBtn" onclick="toggleTopbar(true)" title="Ẩn thanh này" aria-label="Ẩn thanh này" style="cursor:pointer"><i class="fa-solid fa-chevron-up"></i></button>
       <div class="user-chip" id="userChip" style="display:none"><i class="fa-solid fa-circle-user"></i> <span id="userNameLabel" style="display:none"></span></div>
       <button type="button" class="logout-btn" id="logoutBtn" style="display:none" onclick="doLogout()" title="Đăng xuất" aria-label="Đăng xuất"><i class="fa-solid fa-right-from-bracket"></i></button>
     </div>
   </header>
+
+  <!-- Nút hiện lại thanh trên cùng (chỉ hiện khi thanh đang ẩn) -->
+  <button type="button" id="topbarShowBtn" onclick="toggleTopbar(false)" title="Hiện thanh" aria-label="Hiện thanh"><i class="fa-solid fa-chevron-down"></i></button>
+  <style>
+    body.topbar-hidden .topbar { display: none !important; }
+    #topbarShowBtn { display: none; position: fixed; top: 8px; right: 12px; z-index: 55; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(15,23,42,.15); background: rgba(255,255,255,.92); color: #334155; box-shadow: 0 2px 8px rgba(0,0,0,.18); cursor: pointer; font-size: 13px; align-items: center; justify-content: center; }
+    #topbarShowBtn:hover { background: #fff; }
+    body.topbar-hidden #topbarShowBtn { display: flex; }
+  </style>
+  <script>
+    /* Ẩn/hiện thanh trên cùng (chỉ đổi hiển thị, nhớ lựa chọn trong localStorage) */
+    function toggleTopbar(hide) {
+      document.body.classList.toggle('topbar-hidden', !!hide);
+      try { localStorage.setItem('topbarHidden', hide ? '1' : '0'); } catch (e) {}
+    }
+    try { if (localStorage.getItem('topbarHidden') === '1') document.body.classList.add('topbar-hidden'); } catch (e) {}
+  </script>
 
   <main class="container">
     <!-- KPI Summary -->
@@ -1366,7 +1384,7 @@
         icon: 'fa-pallet',
         desc: 'Cất hàng hóa vào vị trí lưu trữ (Location) trên kệ.',
         importable: true,
-        templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Trạng thái']
+        templateCols: ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Trạng thái', 'Remark']
       }
     };
 
@@ -3142,7 +3160,7 @@
         headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Remark'];
         sample = [];
       } else if (tab === 'putaway') {
-        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Trạng thái'];
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty', 'Trạng thái', 'Remark'];
         sample = [];
       }
 
@@ -3378,10 +3396,11 @@
               const qty = Number(pickCol(r, ['Qty', 'Quantity'])) || 0;
               let status = String(pickCol(r, ['Trạng thái', 'Trang thai', 'Status'])).trim().toLowerCase() === 'done' ? 'Done' : 'Pending';
               if (status === 'Done' && qty <= 0) { status = 'Pending'; forcedPending++; } // Done cần Qty > 0 để nhập Inbound
+              const remark = String(pickCol(r, ['Remark', 'Note'])).trim();
 
               const rec = {
                 id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                material, description, basicMat, location, qty, status
+                material, description, basicMat, location, qty, status, remark
               };
               if (status === 'Done') pushPutawayToInbound(rec); // giống logic chuyển Done thủ công: nhập vào Inbound
               newPut.push(rec);
@@ -4755,6 +4774,509 @@
       });
       return result;
     };
+  </script>
+  <!-- ===== Bổ sung: Icon Messenger nằm ngay cạnh tag Unplanned GI + âm thanh (chỉ đọc dữ liệu, KHÔNG đổi logic cũ) ===== -->
+  <style>
+    #hgMessenger { position: relative; display: inline-flex; align-items: center; vertical-align: middle; flex: none; margin-left: -6px; }  /* tabs-bar gap 8px - 6px = sát tag */
+    #hgMessenger .hgm-fab { position: relative; width: 36px; height: 36px; border: 0; padding: 0; border-radius: 50%; cursor: pointer; background: linear-gradient(135deg, var(--hgm-fab1, #00b2ff) 0%, var(--hgm-fab2, #006aff) 60%, var(--hgm-fab3, #a033ff) 100%); box-shadow: 0 2px 8px rgba(0,106,255,.45); display: flex; align-items: center; justify-content: center; transition: transform .15s; }
+    #hgMessenger .hgm-fab:hover { transform: scale(1.08); }
+    #hgMessenger .hgm-fab.hgm-ring { animation: hgmShake .9s ease-in-out 2; }
+    #hgMessenger .hgm-badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--hgm-badge, #f02849); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; line-height: 1; }
+    #hgMessenger .hgm-badge.hgm-ok { background: #31a24c; }
+    #hgmWin { position: fixed; z-index: 900; width: min(360px, calc(100vw - 16px)); max-height: min(520px, 70vh); background: var(--hgm-win-bg, #fff); color: var(--hgm-text, #1c1e21); border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.28); display: none; flex-direction: column; overflow: hidden; }
+    #hgmWin.open { display: flex; }
+    #hgmWin .hgm-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #e4e6eb; background: var(--hgm-win-bg, #fff); }
+    #hgmWin .hgm-avatar { width: 36px; height: 36px; border-radius: 50%; flex: none; background: linear-gradient(135deg, var(--hgm-fab1, #00b2ff), var(--hgm-fab3, #a033ff)); display: flex; align-items: center; justify-content: center; color: #fff; }
+    #hgmWin .hgm-name { flex: 1; min-width: 0; font-weight: 700; line-height: 1.2; }
+    #hgmWin .hgm-name small { display: block; font-weight: 400; color: #65676b; font-size: 12px; }
+    #hgmWin .hgm-hbtn { background: none; border: 0; cursor: pointer; color: var(--hgm-icon, #0866ff); font-size: 16px; width: 30px; height: 30px; border-radius: 50%; }
+    #hgmWin .hgm-hbtn:hover { background: #f0f2f5; }
+    #hgmWin .hgm-msgs { padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; background: var(--hgm-win-bg, #fff); }
+    #hgmWin .hgm-msg { max-width: 85%; align-self: flex-start; background: var(--hgm-bubble-bg, #e4e6eb); color: var(--hgm-bubble-text, #1c1e21); border-radius: 18px; padding: 8px 12px; font-size: 14px; line-height: 1.35; }
+    #hgmWin .hgm-msg.hgm-red { background: var(--hgm-red-bg, #ffe3e7); color: var(--hgm-red-text, #8a1526); }
+    #hgmWin .hgm-msg.hgm-green { background: var(--hgm-green-bg, #dcf8e3); color: var(--hgm-green-text, #14532d); }
+    #hgmWin .hgm-msg .code-badge { margin-right: 4px; }
+    #hgmWin .hgm-link { display: inline-block; margin-top: 4px; background: var(--hgm-btn-bg, #0866ff); color: var(--hgm-btn-text, #fff); border: 0; border-radius: 14px; padding: 3px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    #hgmWin .hgm-colors { padding: 10px 12px; border-bottom: 1px solid #e4e6eb; background: #f7f8fa; color: #1c1e21; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; overflow-y: auto; max-height: 230px; }
+    #hgmWin .hgm-colors label { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+    #hgmWin .hgm-colors input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid #ccd0d5; border-radius: 4px; background: none; cursor: pointer; flex: none; }
+    #hgmWin .hgm-colors .hgm-reset { grid-column: 1 / -1; border: 1px solid #ccd0d5; background: #fff; border-radius: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+    @keyframes hgmShake { 0%,100% { transform: rotate(0); } 15% { transform: rotate(-14deg); } 30% { transform: rotate(12deg); } 45% { transform: rotate(-9deg); } 60% { transform: rotate(7deg); } 75% { transform: rotate(-3deg); } }
+  </style>
+  <script>
+    /* Bảng chọn màu tự do (chỉ đổi giao diện, lưu trong localStorage) */
+    const HGM_COLORS = [
+      ['--hgm-win-bg', 'Nền cửa sổ', '#ffffff'],
+      ['--hgm-text', 'Chữ cửa sổ', '#1c1e21'],
+      ['--hgm-bubble-bg', 'Nền tin nhắn', '#e4e6eb'],
+      ['--hgm-bubble-text', 'Chữ tin nhắn', '#1c1e21'],
+      ['--hgm-red-bg', 'Nền quá hạn', '#ffe3e7'],
+      ['--hgm-red-text', 'Chữ quá hạn', '#8a1526'],
+      ['--hgm-green-bg', 'Nền hoàn tất', '#dcf8e3'],
+      ['--hgm-green-text', 'Chữ hoàn tất', '#14532d'],
+      ['--hgm-btn-bg', 'Nền nút bổ sung', '#0866ff'],
+      ['--hgm-btn-text', 'Chữ nút bổ sung', '#ffffff'],
+      ['--hgm-icon', 'Màu icon đầu', '#0866ff'],
+      ['--hgm-badge', 'Số đỏ (badge)', '#f02849'],
+      ['--hgm-fab1', 'Icon: màu 1', '#00b2ff'],
+      ['--hgm-fab2', 'Icon: màu 2', '#006aff'],
+      ['--hgm-fab3', 'Icon: màu 3', '#a033ff']
+    ];
+    let hgmColorOpen = false, hgmColorVals = {};
+    try { hgmColorVals = JSON.parse(localStorage.getItem('hgmColors') || '{}') || {}; } catch (e) { hgmColorVals = {}; }
+    function hgmApplyColors() {
+      HGM_COLORS.forEach(([k]) => {
+        if (hgmColorVals[k]) document.documentElement.style.setProperty(k, hgmColorVals[k]);
+        else document.documentElement.style.removeProperty(k);
+      });
+    }
+    function hgmSetColor(k, v) {
+      hgmColorVals[k] = v;
+      try { localStorage.setItem('hgmColors', JSON.stringify(hgmColorVals)); } catch (e) {}
+      hgmApplyColors();
+    }
+    function hgmResetColors() {
+      hgmColorVals = {};
+      try { localStorage.removeItem('hgmColors'); } catch (e) {}
+      hgmApplyColors();
+      hgMsgRender(false);
+    }
+    function hgmToggleColors() { hgmColorOpen = !hgmColorOpen; hgMsgRender(false); }
+    hgmApplyColors();
+
+    let hgMsgOpen = false, hgMsgMuted = false, hgMsgSeen = new Set();
+    let hgMsgAudio = null, hgMsgWantSound = false;
+    try { hgMsgMuted = localStorage.getItem('hgMsgMuted') === '1'; } catch (e) {}
+
+    /* Âm thanh "ting-ting" bằng Web Audio. Trình duyệt chỉ cho phát sau lần chạm đầu tiên trên trang. */
+    function hgMsgUnlock() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!hgMsgAudio) hgMsgAudio = new AC();
+        if (hgMsgAudio.state === 'suspended') hgMsgAudio.resume();
+        if (hgMsgWantSound) { hgMsgWantSound = false; setTimeout(hgMsgBeep, 80); }
+      } catch (e) {}
+    }
+    ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, hgMsgUnlock, { passive: true }));
+
+    function hgMsgBeep() {
+      if (hgMsgMuted) return;
+      try {
+        if (!hgMsgAudio || hgMsgAudio.state !== 'running') { hgMsgWantSound = true; return; }
+        const ac = hgMsgAudio, t0 = ac.currentTime;
+        [[880, 0], [1320, 0.16]].forEach(([f, d]) => {
+          const o = ac.createOscillator(), g = ac.createGain();
+          o.type = 'sine'; o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, t0 + d);
+          g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.5);
+          o.connect(g); g.connect(ac.destination);
+          o.start(t0 + d); o.stop(t0 + d + 0.55);
+        });
+      } catch (e) {}
+    }
+
+    function hgMsgPlace() {
+      const fab = document.getElementById('hgmFab'), win = document.getElementById('hgmWin');
+      if (!fab || !win || !hgMsgOpen) return;
+      const r = fab.getBoundingClientRect(), w = Math.min(360, window.innerWidth - 16);
+      win.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+      win.style.top = (r.bottom + 8) + 'px';
+    }
+    function hgMsgClose() { hgMsgOpen = false; document.getElementById('hgmWin')?.classList.remove('open'); }
+    function hgMsgToggle() {
+      hgMsgOpen = !hgMsgOpen;
+      document.getElementById('hgmWin')?.classList.toggle('open', hgMsgOpen);
+      hgMsgPlace();
+    }
+    function hgMsgMute() {
+      hgMsgMuted = !hgMsgMuted;
+      try { localStorage.setItem('hgMsgMuted', hgMsgMuted ? '1' : '0'); } catch (e) {}
+      if (!hgMsgMuted) hgMsgBeep();
+      hgMsgRender(false);
+    }
+    window.addEventListener('resize', hgMsgPlace);
+    window.addEventListener('scroll', hgMsgPlace, true);
+    document.addEventListener('click', e => {
+      if (hgMsgOpen && !e.target.closest('#hgMessenger, #hgmWin')) hgMsgClose();
+    });
+
+    const HGM_ICON = `<svg viewBox="0 0 36 36" width="22" height="22" aria-hidden="true"><path fill="#fff" d="M18 3C9.16 3 2 9.7 2 17.96c0 4.67 2.3 8.83 5.9 11.55V35l5.4-2.97c1.43.4 2.95.6 4.7.6 8.84 0 16-6.7 16-14.67S26.84 3 18 3z"/><path fill="#0a7cff" d="M7.5 22.3l5.3-8.4a2.4 2.4 0 013.5-.65l4.2 3.15a1 1 0 001.2 0l5.7-4.3c.76-.57 1.75.33 1.24 1.13l-5.3 8.4a2.4 2.4 0 01-3.5.65l-4.2-3.15a1 1 0 00-1.2 0l-5.7 4.3c-.76.57-1.75-.33-1.24-1.13z"/></svg>`;
+
+    function hgMsgEnsure() {
+      const tab = document.querySelector('.tab-btn[data-tab="hanging"]');
+      if (!tab) return null;
+      let box = document.getElementById('hgMessenger');
+      if (!box) {
+        box = document.createElement('span');
+        box.id = 'hgMessenger';
+        tab.insertAdjacentElement('afterend', box);   // nằm ngay cạnh tag Unplanned GI
+      }
+      if (!document.getElementById('hgmWin')) {
+        const w = document.createElement('div');
+        w.id = 'hgmWin';
+        document.body.appendChild(w);
+      }
+      return box;
+    }
+
+    function hgMsgRender(allowRing = true) {
+      const box = hgMsgEnsure();
+      if (!box) return;
+      const pending = hgList().filter(r => !hgDone(r)).sort((a, b) => hgDays(b) - hgDays(a));
+      const late = pending.filter(r => hgDays(r) >= HG_LATE_DAYS);
+      const fresh = pending.filter(r => !hgMsgSeen.has(r.id));
+      const ring = allowRing && fresh.length > 0;
+      pending.forEach(r => hgMsgSeen.add(r.id));
+
+      const msgs = [];
+      if (!pending.length) {
+        msgs.push(`<div class="hgm-msg hgm-green">Tất cả phiếu Unplanned GI đã có chứng từ. 🎉</div>`);
+      } else {
+        msgs.push(`<div class="hgm-msg ${late.length ? 'hgm-red' : ''}">Còn <b>${pending.length}</b> dòng Unplanned GI chưa có chứng từ${late.length ? `, trong đó <b>${late.length}</b> dòng quá hạn (từ ${HG_LATE_DAYS} ngày)` : ''}.</div>`);
+        pending.slice(0, 8).forEach(r => msgs.push(`<div class="hgm-msg ${hgDays(r) >= HG_LATE_DAYS ? 'hgm-red' : ''}">
+          <span class="code-badge">${escapeHtml(r.material)}</span> ${escapeHtml(r.requester)} – <b>${hgDays(r)}</b> ngày<br>
+          <button type="button" class="hgm-link" onclick="hgMsgClose(); hgOpen('${r.id}', true)">Bổ sung chứng từ</button></div>`));
+        if (pending.length > 8) msgs.push(`<div class="hgm-msg">… và ${pending.length - 8} dòng khác.</div>`);
+      }
+
+      box.innerHTML = `<button type="button" class="hgm-fab" id="hgmFab" onclick="hgMsgToggle()" title="Thông báo Unplanned GI" aria-label="Thông báo Unplanned GI">
+          ${HGM_ICON}<span class="hgm-badge ${pending.length ? '' : 'hgm-ok'}">${pending.length ? pending.length : '✓'}</span></button>`;
+      const win = document.getElementById('hgmWin');
+      win.classList.toggle('open', hgMsgOpen);
+      win.innerHTML = `
+        <div class="hgm-head">
+          <div class="hgm-avatar"><i class="fa-solid fa-hourglass-half"></i></div>
+          <div class="hgm-name">Unplanned GI<small>WMS PRO – nhắc chứng từ</small></div>
+          <button type="button" class="hgm-hbtn" onclick="hgmToggleColors()" title="Đổi màu" aria-label="Đổi màu"><i class="fa-solid fa-palette"></i></button>
+          <button type="button" class="hgm-hbtn" onclick="hgMsgMute()" title="${hgMsgMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}" aria-label="${hgMsgMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}"><i class="fa-solid ${hgMsgMuted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i></button>
+          <button type="button" class="hgm-hbtn" onclick="hgMsgClose()" title="Thu nhỏ" aria-label="Thu nhỏ"><i class="fa-solid fa-minus"></i></button>
+        </div>
+        ${hgmColorOpen ? `<div class="hgm-colors">${HGM_COLORS.map(([k, label, def]) => `<label>${label}<input type="color" value="${hgmColorVals[k] || def}" oninput="hgmSetColor('${k}', this.value)"></label>`).join('')}<button type="button" class="hgm-reset" onclick="hgmResetColors()">Khôi phục màu mặc định</button></div>` : ''}
+        <div class="hgm-msgs">${msgs.join('')}</div>`;
+      hgMsgPlace();
+
+      if (ring) {
+        document.getElementById('hgmFab').classList.add('hgm-ring');
+        hgMsgBeep();
+      }
+    }
+
+    const hgMsgOriginalRenderCurrent = renderCurrentTab;
+    renderCurrentTab = function (...args) {
+      const r = hgMsgOriginalRenderCurrent.apply(this, args);
+      try { hgMsgRender(); } catch (e) {}
+      return r;
+    };
+
+    /* Mỗi lần hệ thống nhắc định kỳ (hgRemind) thì chuông kêu lại + icon rung */
+    const hgMsgOriginalRemind = hgRemind;
+    hgRemind = function (...args) {
+      const before = hgLastRemind;
+      const r = hgMsgOriginalRemind.apply(this, args);
+      if (hgLastRemind !== before) {
+        hgMsgBeep();
+        const f = document.getElementById('hgmFab');
+        if (f) { f.classList.remove('hgm-ring'); void f.offsetWidth; f.classList.add('hgm-ring'); }
+      }
+      return r;
+    };
+    setTimeout(() => { try { hgMsgRender(); } catch (e) {} }, 1600);
+  </script>
+  <!-- ===== Bổ sung: Unplanned GI - kiểm tra Material trong tồn trước; không có trong tồn thì báo và cho nhập tay (KHÔNG bắt buộc có trong tồn kho, KHÔNG đổi logic cũ) ===== -->
+  <style>
+    #hangingModal .hg-hint { display: block; margin-top: 3px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    #hangingModal .hg-hint.in { color: #15803d; }
+    #hangingModal .hg-hint.out { color: #b45309; }
+    #hangingModal input.hg-manual { background: #fffbeb; border-color: #f59e0b; }
+  </style>
+  <script>
+    /* Chỉ đọc: kiểm tra mã có trong tồn kho hay không */
+    function hgInStock(code) {
+      const k = normKey(code);
+      if (!k) return null;   // chưa nhập
+      return state.inventory.some(x => normKey(x.material) === k) || getStockLocations(code).length > 0;
+    }
+
+    function hgStockHint(i) {
+      const l = hgLines[i], mat = document.getElementById(`hg_material_${i}`);
+      if (!l || !mat) return;
+      const td = mat.closest('td');
+      let hint = td.querySelector('.hg-hint');
+      if (!hint) { hint = document.createElement('span'); hint.className = 'hg-hint'; td.appendChild(hint); }
+      const st = hgInStock(l.material);
+      const manual = ['description', 'basicMat', 'location'].map(k => document.getElementById(`hg_${k}_${i}`)).filter(Boolean);
+      if (st === null) {
+        hint.textContent = ''; hint.className = 'hg-hint';
+        manual.forEach(el => { el.classList.remove('hg-manual'); el.placeholder = ''; });
+      } else if (st) {
+        hint.className = 'hg-hint in'; hint.textContent = '✓ Có trong tồn kho (tự điền)';
+        manual.forEach(el => { el.classList.remove('hg-manual'); el.placeholder = ''; });
+      } else {
+        hint.className = 'hg-hint out'; hint.textContent = '⚠ Không có trong tồn kho – nhập tay';
+        manual.forEach(el => { el.classList.add('hg-manual'); el.placeholder = 'Nhập tay'; });
+      }
+    }
+
+    const hgStockOriginalInput = hgInput;
+    hgInput = function (i, key, val) {
+      const r = hgStockOriginalInput.apply(this, arguments);
+      if (key === 'material') { try { hgStockHint(i); } catch (e) {} }
+      return r;
+    };
+
+    const hgStockOriginalRenderLines = hgRenderLines;
+    hgRenderLines = function (...args) {
+      const r = hgStockOriginalRenderLines.apply(this, args);
+      try { hgLines.forEach((_, i) => hgStockHint(i)); } catch (e) {}
+      return r;
+    };
+  </script>
+  <!-- ===== Bổ sung: Lịch sử thay đổi tag Inventory (chỉ đọc dữ liệu, KHÔNG đổi logic cũ) ===== -->
+  <style>
+    #ivhModal .ivh-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    #ivhModal .ivh-bar input, #ivhModal .ivh-bar select { padding: 7px 10px; border: 1px solid var(--slate-300); border-radius: 8px; font: inherit; }
+    #ivhModal .ivh-bar input[type=search] { flex: 1; min-width: 180px; }
+    #ivhModal .ivh-scroll { overflow: auto; max-height: 62vh; }
+    #ivhModal td { vertical-align: top; }
+    #ivhBody td:nth-child(4), #ivhBody td:last-child { white-space: nowrap; }
+    #ivhBody td:last-child div { display: inline-block; margin-right: 18px; }
+    #ivhModal .ivh-old { color: #b91c1c; text-decoration: line-through; }
+    #ivhModal .ivh-new { color: #15803d; font-weight: 700; }
+  </style>
+  <div class="modal-backdrop" id="ivhModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-clock-rotate-left"></i> Lịch sử thay đổi Inventory</h3>
+        <button type="button" class="modal-close" onclick="ivhClose()" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="order-body">
+        <div class="ivh-bar">
+          <input type="search" id="ivhQ" placeholder="Tìm Material, Location, người dùng..." oninput="ivhRender()" />
+          <select id="ivhType" onchange="ivhRender()"><option value="">Tất cả thay đổi</option><option>Thêm</option><option>Sửa</option><option>Xóa</option></select>
+          <input type="date" id="ivhFrom" onchange="ivhRender()" aria-label="Từ ngày" />
+          <input type="date" id="ivhTo" onchange="ivhRender()" aria-label="Đến ngày" />
+          <button type="button" class="btn btn-outline" onclick="ivhExport()" title="Xuất Excel" aria-label="Xuất Excel"><i class="fa-solid fa-file-excel"></i></button>
+        </div>
+        <div class="ivh-scroll">
+          <table>
+            <thead><tr><th>Ngày giờ</th><th>Người dùng</th><th>Thao tác</th><th>Nguồn</th><th>Material</th><th>Location</th><th>Chi tiết</th></tr></thead>
+            <tbody id="ivhBody"></tbody>
+          </table>
+        </div>
+        <p id="ivhNote"></p>
+      </div>
+    </div>
+  </div>
+  <script>
+    /* Lịch sử nằm trong database riêng, không đụng tới ProWMS_DB */
+    const IVH_FIELDS = { material: 'Material', description: 'Description', basicMat: 'Basic Mat.', location: 'Location',
+      qtySys: 'Qty (Sys)', qtyAct: 'Qty (Act)', remainSys: 'Remain (sys)', remainAct: 'Remain (Act)', remark: 'Remark' };
+    const IVH_NUM = ['qtySys', 'qtyAct', 'remainSys', 'remainAct'];
+    const IVH_SOURCES = { outbound: 'Outbound', outboundOrders: 'Đơn xuất', inbound: 'Inbound', transfer: 'Transfer', putaway: 'Putaway' };
+    const IVH_MAX = 20000;   // giữ tối đa 20.000 dòng lịch sử mới nhất
+    let ivhAll = [], ivhDbPromise = null;
+
+    function ivhDB() {
+      return ivhDbPromise || (ivhDbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open('ProWMS_InvHistory', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('logs', { keyPath: 'seq', autoIncrement: true });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => { ivhDbPromise = null; reject(req.error); };
+      }));
+    }
+
+    /* Chụp Inventory kèm Remain, dùng đúng công thức đang hiển thị trên tag Inventory */
+    function ivhSnapshot(data) {
+      const keep = state;
+      state = data;   // đổi tạm trong đoạn chạy đồng bộ, trả lại ngay
+      try {
+        const ix = buildPickIndex();
+        return new Map(data.inventory.map(r => {
+          const picked = pickedFast(ix, r.material, r.location);
+          const row = {};
+          Object.keys(IVH_FIELDS).forEach(k => row[k] = String(r[k] ?? ''));
+          row.qtySys = Number(r.qtySys) || 0;
+          row.qtyAct = Number(r.qtyAct) || 0;
+          row.remainSys = Number((row.qtySys - picked).toFixed(6));
+          row.remainAct = Number((row.qtyAct - picked).toFixed(6));
+          return [r.id, row];
+        }));
+      } finally { state = keep; }
+    }
+
+    function ivhSources(before, after) {
+      const names = Object.keys(IVH_SOURCES).filter(k => JSON.stringify(before[k] || []) !== after[k]).map(k => IVH_SOURCES[k]);
+      return names.join(', ') || 'Inventory (trực tiếp / Import)';
+    }
+
+    function ivhDiff(oldMap, newMap) {
+      const out = [];
+      const entry = (type, row, changes) => out.push({ type, material: row.material, location: row.location, changes });
+      const all = (row, side) => Object.keys(IVH_FIELDS).filter(k => row[k] !== '')
+        .map(k => side === 'new' ? [k, null, row[k]] : [k, row[k], null]);
+      newMap.forEach((n, id) => {
+        const o = oldMap.get(id);
+        if (!o) return entry('Thêm', n, all(n, 'new'));
+        const changes = Object.keys(IVH_FIELDS).filter(k => o[k] !== n[k]).map(k => [k, o[k], n[k]]);
+        if (changes.length) entry('Sửa', n, changes);
+      });
+      oldMap.forEach((o, id) => { if (!newMap.has(id)) entry('Xóa', o, all(o, 'old')); });
+      return out;
+    }
+
+    async function ivhWrite(entries) {
+      const db = await ivhDB();
+      const tx = db.transaction('logs', 'readwrite'), store = tx.objectStore('logs');
+      entries.forEach(e => store.add(e));
+      const count = store.count();
+      count.onsuccess = () => {
+        let extra = count.result - IVH_MAX;
+        if (extra > 0) store.openCursor().onsuccess = ev => {
+          const c = ev.target.result;
+          if (c && extra-- > 0) { c.delete(); c.continue(); }
+        };
+      };
+      await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+    }
+
+    /* Bọc saveState: đọc dữ liệu cũ TRƯỚC khi ghi, sau đó vẫn gọi nguyên hàm saveState cũ */
+    const ivhOriginalSaveState = saveState;
+    saveState = function (...args) {
+      let job = null;
+      try {
+        const beforeP = idbGetState();   // giao dịch đọc được tạo trước giao dịch ghi
+        const newMap = ivhSnapshot(state);
+        const after = {};
+        Object.keys(IVH_SOURCES).forEach(k => after[k] = JSON.stringify(state[k] || []));
+        const user = getSessionUser();
+        job = { beforeP, newMap, after, at: new Date().toISOString(), user: user ? (user.name || user.username) : '' };
+      } catch (e) { console.error('Lỗi lịch sử Inventory:', e); }
+
+      const result = ivhOriginalSaveState.apply(this, args);
+
+      if (job) job.beforeP.then(before => {
+        const entries = ivhDiff(ivhSnapshot(before), job.newMap);
+        if (!entries.length) return;
+        const source = ivhSources(before, job.after);
+        return ivhWrite(entries.map(e => ({ ...e, source, at: job.at, user: job.user })));
+      }).catch(e => console.error('Lỗi lịch sử Inventory:', e));
+
+      return result;
+    };
+
+    function ivhValue(k, v) { return IVH_NUM.includes(k) ? Number(v).toLocaleString() : escapeHtml(v); }
+
+    function ivhFiltered() {
+      const q = document.getElementById('ivhQ').value.trim().toLowerCase();
+      const type = document.getElementById('ivhType').value;
+      const from = document.getElementById('ivhFrom').value, to = document.getElementById('ivhTo').value;
+      return ivhAll.filter(e => {
+        const day = dateKeyOf(e.at);
+        return (!type || e.type === type) && (!from || day >= from) && (!to || day <= to)
+          && (!q || [e.material, e.location, e.user, e.source].join(' ').toLowerCase().includes(q));
+      });
+    }
+
+    function ivhRender() {
+      const rows = ivhFiltered(), shown = rows.slice(0, 300);
+      document.getElementById('ivhBody').innerHTML = shown.map(e => `<tr>
+        <td style="white-space:nowrap">${escapeHtml(fmtDateTime(e.at))}</td>
+        <td>${escapeHtml(e.user)}</td>
+        <td><b>${e.type}</b></td>
+        <td>${escapeHtml(e.source)}</td>
+        <td><span class="code-badge">${escapeHtml(e.material)}</span></td>
+        <td>${escapeHtml(e.location)}</td>
+        <td>${e.changes.map(([k, o, n]) => `<div>${IVH_FIELDS[k]}: ${o === null ? '' : `<span class="${n === null ? '' : 'ivh-old'}">${ivhValue(k, o)}</span>`}${o !== null && n !== null ? ' → ' : ''}${n === null ? '' : `<span class="ivh-new">${ivhValue(k, n)}</span>`}</div>`).join('')}</td>
+      </tr>`).join('') || '<tr><td colspan="7">Chưa có lịch sử phù hợp. Thay đổi mới sẽ tự được ghi lại.</td></tr>';
+      document.getElementById('ivhNote').textContent = rows.length > shown.length
+        ? `Đang hiện ${shown.length}/${rows.length} dòng mới nhất. Lọc để xem thêm, hoặc Xuất Excel để lấy đủ.` : `${rows.length} dòng`;
+    }
+
+    async function ivhOpen() {
+      try {
+        const db = await ivhDB();
+        const req = db.transaction('logs').objectStore('logs').getAll();
+        await new Promise((res, rej) => { req.onsuccess = res; req.onerror = () => rej(req.error); });
+        ivhAll = req.result.reverse();
+        document.getElementById('ivhQ').value = searchQuery;
+        ivhRender();
+        document.getElementById('ivhModal').classList.add('open');
+      } catch (e) { console.error(e); showToast('Không đọc được lịch sử Inventory!', 'error'); }
+    }
+    function ivhClose() { document.getElementById('ivhModal').classList.remove('open'); }
+
+    function ivhExport() {
+      const rows = ivhFiltered();
+      if (!rows.length) return showToast('Không có dữ liệu để xuất ra Excel!', 'error');
+      /* Xuất giống màn hình: mỗi dòng lịch sử = 1 dòng Excel, cột "Chi tiết" gom các trường như trên màn hình */
+      const plain = (k, v) => IVH_NUM.includes(k) ? Number(v).toLocaleString() : String(v);
+      const detail = changes => changes.map(([k, o, n]) =>
+        `${IVH_FIELDS[k]}: ${o === null ? '' : plain(k, o)}${o !== null && n !== null ? ' → ' : ''}${n === null ? '' : plain(k, n)}`).join('   |   ');
+      const data = [['Ngày giờ', 'Người dùng', 'Thao tác', 'Nguồn', 'Material', 'Location', 'Chi tiết']];
+      rows.forEach(e => data.push([fmtDateTime(e.at), e.user, e.type, e.source, e.material, e.location, detail(e.changes)]));
+      const ws = XLSX.utils.aoa_to_sheet(data);
+      ws['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 10 }, { wch: 30 }, { wch: 20 }, { wch: 12 }, { wch: 90 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'History');
+      XLSX.writeFile(wb, `WMS_Inventory_History_${dateKeyOf(new Date().toISOString())}.xlsx`);
+    }
+
+    /* Nút "Lịch sử" chỉ hiện ở tag Inventory */
+    function ivhButton() {
+      let btn = document.getElementById('ivhBtn');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button'; btn.id = 'ivhBtn'; btn.className = 'btn btn-outline';
+        btn.title = 'Lịch sử thay đổi'; btn.setAttribute('aria-label', 'Lịch sử thay đổi');
+        btn.innerHTML = '<i class="fa-solid fa-clock-rotate-left"></i>';
+        btn.onclick = ivhOpen;
+        document.getElementById('addRowBtn').before(btn);
+      }
+      btn.style.display = currentTab === 'inventory' ? '' : 'none';
+    }
+    const ivhOriginalRenderCurrent = renderCurrentTab;
+    renderCurrentTab = function (...args) {
+      const r = ivhOriginalRenderCurrent.apply(this, args);
+      try { ivhButton(); } catch (e) {}
+      return r;
+    };
+    ivhButton();
+  </script>
+  <!-- ===== Bổ sung: Tự đăng xuất sau 10 phút không sử dụng (KHÔNG đổi logic cũ) ===== -->
+  <script>
+    const IDLE_LIMIT = 10 * 60 * 1000;          // 10 phút
+    const IDLE_KEY = 'wmsLastActivity';         // dùng chung cho mọi tab trình duyệt
+    let idleLast = Date.now(), idleSaved = 0;
+
+    function idleRead() {
+      try { return Number(localStorage.getItem(IDLE_KEY)) || idleLast; } catch (e) { return idleLast; }
+    }
+    function idleTouch() {
+      idleLast = Date.now();
+      if (idleLast - idleSaved < 1000) return;  // ghi tối đa 1 lần/giây
+      idleSaved = idleLast;
+      try { localStorage.setItem(IDLE_KEY, String(idleLast)); } catch (e) {}
+    }
+    /* Trả về true nếu vừa đăng xuất do quá hạn */
+    function idleCheck() {
+      const overlay = document.getElementById('loginOverlay');
+      if (overlay.classList.contains('hidden') && Date.now() - idleRead() >= IDLE_LIMIT) {
+        doLogout();
+        showToast('Đã tự đăng xuất do không sử dụng trong 10 phút.', 'info');
+        return true;
+      }
+      return false;
+    }
+    /* Kiểm tra hạn TRƯỚC khi ghi nhận thao tác (vd: máy vừa thức dậy sau khi ngủ) */
+    function idleActivity() { if (!idleCheck()) idleTouch(); }
+
+    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(ev =>
+      document.addEventListener(ev, idleActivity, { capture: true, passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
+    setInterval(idleCheck, 5000);
+    if (!idleCheck()) idleTouch();              // mở lại trang sau hơn 10 phút cũng bị đăng xuất
   </script>
 </body>
 </html>
