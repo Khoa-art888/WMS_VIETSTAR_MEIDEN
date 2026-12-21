@@ -786,6 +786,9 @@
     .ord-short-ico { color: #dc2626; margin-right: 4px; }
     tr.ob-short-row td { background: rgba(254, 226, 226, 0.65) !important; }
     tr.ob-short-row td:first-child { box-shadow: inset 4px 0 0 #dc2626; }
+    .pe-jump { cursor: pointer; text-decoration: underline dotted; }
+    .pe-flash { animation: peFlash 1.8s ease; }
+    @keyframes peFlash { 0%, 60% { background: rgba(251, 191, 36, 0.45); box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.45); } 100% { background: transparent; box-shadow: none; } }
     .ord-short-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 700; vertical-align: middle; }
     .date-group-row.dg-month td { font-size: 14px; border-left: 4px solid var(--primary); background: var(--primary-light); }
     .date-group-row .dg-chev { width: 14px; margin-right: 6px; transition: transform .15s; }
@@ -1032,6 +1035,7 @@
             <i class="fa-solid fa-file-excel"></i>
           </button>
 
+          <button class="btn btn-outline" id="negStockBtn" onclick="openNegStock()" style="display:none" title="Danh sách tồn âm" aria-label="Danh sách tồn âm"><i class="fa-solid fa-triangle-exclamation"></i> <span id="negStockCount"></span></button>
           <button class="btn btn-success" id="returnBtn" onclick="openReturn()" style="display:none" title="Trả hàng" aria-label="Trả hàng"><i class="fa-solid fa-rotate-left"></i></button>
           <button class="btn btn-success" id="bulkTransferBtn" onclick="openBulkTransfer()" style="display:none" title="Transfer nhiều mã" aria-label="Transfer nhiều mã"><i class="fa-solid fa-layer-group"></i></button>
           <button class="btn btn-success" id="labelBtn" onclick="openLabelModal()" style="display:none" title="Tạo / In label" aria-label="Tạo / In label"><i class="fa-solid fa-tag"></i></button>
@@ -1105,10 +1109,11 @@
                 <th>Material Description(EN)</th>
                 <th>Basic Mat.</th>
                 <th>Location (tự động)</th>
+                <th>Remain (sys)</th>
                 <th>Qty (Pick)</th>
                 <th>Hiệu</th>
                 <th class="col-remark">Remark</th>
-                <th style="width:50px"></th>
+                <th style="width:92px"></th>
               </tr>
             </thead>
             <tbody id="orderLinesBody"></tbody>
@@ -1127,11 +1132,12 @@
         <input type="file" id="orderFileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleOrderImport(event)" />
       </div>
       <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnPendingExport" onclick="openPendingExport()" title="Danh sách hàng chờ xuất"><i class="fa-solid fa-hourglass-half"></i> DS hàng chờ xuất <span id="btnPendingExportCount"></span></button>
         <button type="button" class="btn btn-outline" id="btnNoStockLog" onclick="openNoStockLog()" style="display:none" title="Danh sách Material không có tồn đã xóa, theo DO"><i class="fa-solid fa-clipboard-list"></i> DS không có tồn <span id="btnNoStockLogCount"></span></button>
         <button type="button" class="btn btn-outline" id="btnPickDo" onclick="openOrderDoModal()" title="Chọn DO để lưu đơn xuất"><i class="fa-solid fa-list-check"></i> Chọn DO <span id="btnPickDoCount"></span></button>
         <button type="button" class="btn btn-outline" onclick="closeOrderModal()">Hủy</button>
         <button type="button" class="btn btn-outline" id="btnDeleteDraft" onclick="deleteOrderDraft()" style="display:none;color:var(--danger)" title="Xóa bản nháp đơn xuất đã lưu"><i class="fa-solid fa-trash-can"></i> Xóa bản nháp</button>
-        <button type="button" class="btn btn-outline" onclick="saveOrderDraft()" title="Lưu tạm, chưa tạo đơn xuất và chưa ghi vào Outbound"><i class="fa-regular fa-bookmark"></i> Lưu bản nháp</button>
+        <button type="button" class="btn btn-outline" onclick="openDraftPreview()" title="Xem trước phiếu xuất kho rồi lưu tạm (chưa tạo đơn xuất, chưa ghi vào Outbound)"><i class="fa-regular fa-bookmark"></i> Lưu bản nháp</button>
         <button type="button" class="btn btn-primary" onclick="saveOutboundOrder()"><i class="fa-solid fa-floppy-disk"></i> Lưu đơn xuất</button>
       </div>
     </div>
@@ -1155,6 +1161,45 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-primary" onclick="closeOrderDoModal()"><i class="fa-solid fa-check"></i> Xong</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Review phiếu xuất kho trước khi lưu bản nháp -->
+  <div class="modal-backdrop" id="draftPreviewModal" style="z-index:120">
+    <div class="modal" style="max-width:900px">
+      <div class="modal-header">
+        <h3><i class="fa-regular fa-eye"></i> Xem trước phiếu xuất kho (bản nháp)</h3>
+        <button class="modal-close" onclick="closeDraftPreview()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div style="padding:14px 20px">
+        <div id="draftPreviewInfo" style="font-size:12.5px;opacity:.8;margin-bottom:10px"></div>
+        <div id="draftPreviewBody" style="max-height:60vh;overflow:auto"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeDraftPreview()"><i class="fa-solid fa-arrow-left"></i> Quay lại chỉnh sửa</button>
+        <button type="button" class="btn btn-primary" onclick="confirmDraftPreview()"><i class="fa-regular fa-bookmark"></i> Xác nhận lưu bản nháp</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Danh sách hàng chờ xuất -->
+  <div class="modal-backdrop" id="pendingExportModal" style="z-index:110">
+    <div class="modal" style="max-width:820px">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-hourglass-half"></i> Danh sách hàng chờ xuất</h3>
+        <button class="modal-close" onclick="closePendingExport()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div style="padding:14px 20px">
+        <div id="pendingExportInfo" style="font-size:12.5px;opacity:.8;margin-bottom:10px"></div>
+        <div id="pendingExportBody" style="max-height:55vh;overflow:auto"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" style="color:var(--danger)" onclick="clearPendingExport()"><i class="fa-solid fa-trash"></i> Xóa danh sách</button>
+        <button type="button" class="btn btn-outline" onclick="copyPendingExport()"><i class="fa-regular fa-copy"></i> Sao chép</button>
+        <button type="button" class="btn btn-success" onclick="exportPendingExport()"><i class="fa-solid fa-file-excel"></i> Xuất Excel</button>
+        <button type="button" class="btn btn-outline" onclick="restoreAllPendingExport()"><i class="fa-solid fa-rotate-left"></i> Đưa tất cả vào đơn</button>
+        <button type="button" class="btn btn-primary" onclick="closePendingExport()">Đóng</button>
       </div>
     </div>
   </div>
@@ -1401,6 +1446,87 @@
         .reduce((sum, o) => sum + (Number(o.qtyPick) || 0), 0);
     }
 
+    /* ===== [Bảo vệ tồn kho] Chỉ đọc dữ liệu: tồn khả dụng = tổng Qty(Sys) các dòng Inventory cùng Material+Location - tổng Qty(Pick) Outbound.
+       Tồn > 0 mới tồn tại; = 0 là hết tồn; < 0 là không tồn tại (không hiển thị, không xuất được) ===== */
+    function stockGuardAvail(material, location, excludeOutboundId) {
+      const m = String(material || '').trim().toUpperCase(), l = String(location || '').trim().toUpperCase();
+      let sys = 0, picked = 0;
+      state.inventory.forEach(inv => {
+        if (String(inv.material || '').trim().toUpperCase() === m && String(inv.location || '').trim().toUpperCase() === l) sys += Number(inv.qtySys) || 0;
+      });
+      state.outbound.forEach(o => {
+        if (o.id !== excludeOutboundId && String(o.material || '').trim().toUpperCase() === m && String(o.location || '').trim().toUpperCase() === l) picked += Number(o.qtyPick) || 0;
+      });
+      return { sys, picked, avail: Number((sys - picked).toFixed(6)) };
+    }
+
+    /* Dòng Inventory còn tồn thật (> 0) hay không. Dùng tồn gộp theo Material+Location để dòng trùng không bị coi nhầm là hết */
+    function invRowAlive(r, ix) {
+      if (r.remainSys > 0) return true;
+      if (!ix._sysAgg) {
+        ix._sysAgg = new Map();
+        state.inventory.forEach(inv => {
+          const k = String(inv.material || '').trim().toUpperCase() + '\u0001' + String(inv.location || '').trim().toUpperCase();
+          ix._sysAgg.set(k, (ix._sysAgg.get(k) || 0) + (Number(inv.qtySys) || 0));
+        });
+      }
+      const k = String(r.material || '').trim().toUpperCase() + '\u0001' + String(r.location || '').trim().toUpperCase();
+      return (ix._sysAgg.get(k) || 0) - (ix.byMatLoc.get(k) || 0) > 0;
+    }
+
+    /* ===== [Gộp dòng trùng] Các dòng Inventory cùng Material + Location được cộng gộp Qty (Sys), Qty (Act) thành 1 dòng.
+       Tổng tồn không đổi, chỉ hết trùng nên Remain không còn bị trừ 2 lần. Trả về số dòng đã gộp ===== */
+    function mergeDuplicateInventory() {
+      if (!Array.isArray(state.inventory) || state.inventory.length < 2) return 0;
+      const first = new Map(), keep = [];
+      let merged = 0;
+      state.inventory.forEach(r => {
+        const k = String(r.material || '').trim().toUpperCase() + '\u0001' + String(r.location || '').trim().toUpperCase();
+        const base = first.get(k);
+        if (!base) { first.set(k, r); keep.push(r); return; }
+        base.qtySys = (Number(base.qtySys) || 0) + (Number(r.qtySys) || 0);
+        base.qtyAct = (Number(base.qtyAct) || 0) + (Number(r.qtyAct) || 0);
+        if (!base.description && r.description) base.description = r.description;
+        if (!base.basicMat && r.basicMat) base.basicMat = r.basicMat;
+        const rm = String(r.remark || '').trim();
+        if (rm && !String(base.remark || '').split('; ').includes(rm)) base.remark = [base.remark, rm].filter(Boolean).join('; ');
+        merged++;
+      });
+      if (merged) state.inventory = keep;
+      return merged;
+    }
+
+    /* ===== [Tồn âm] Danh sách Material + Location có Remain (sys) < 0 (tổng Qty Sys các dòng trùng - tổng Outbound tại vị trí). Chỉ đọc dữ liệu ===== */
+    function getAllNegativeStock() {
+      const nk = v => String(v || '').trim().toUpperCase();
+      const info = new Map(), sys = new Map(), act = new Map(), pick = new Map();
+      state.inventory.forEach(inv => {
+        const k = nk(inv.material) + '\u0001' + nk(inv.location);
+        sys.set(k, (sys.get(k) || 0) + (Number(inv.qtySys) || 0));
+        act.set(k, (act.get(k) || 0) + (Number(inv.qtyAct) || 0));
+        const cur = info.get(k);
+        if (!cur) info.set(k, { material: String(inv.material || '').trim(), location: String(inv.location || '').trim(), description: inv.description || '', basicMat: inv.basicMat || '' });
+        else { if (!cur.description && inv.description) cur.description = inv.description; if (!cur.basicMat && inv.basicMat) cur.basicMat = inv.basicMat; }
+      });
+      state.outbound.forEach(o => {
+        const k = nk(o.material) + '\u0001' + nk(o.location);
+        if (info.has(k)) pick.set(k, (pick.get(k) || 0) + (Number(o.qtyPick) || 0));
+      });
+      const out = [];
+      info.forEach((v, k) => {
+        const sy = sys.get(k) || 0, pk = pick.get(k) || 0, ac = act.get(k) || 0;
+        const remainSys = Number((sy - pk).toFixed(6));
+        if (remainSys < 0) out.push({ ...v, qtySys: sy, qtyAct: ac, picked: pk, remainSys, remainAct: Number((ac - pk).toFixed(6)) });
+      });
+      return out.sort((a, b) => a.remainSys - b.remainSys);
+    }
+
+    function getNegativeStock(material) {
+      const m = String(material || '').trim().toUpperCase();
+      if (!m) return [];
+      return getAllNegativeStock().filter(x => x.material.toUpperCase() === m);
+    }
+
     /* ===== Phân trang (chỉ đổi cách hiển thị, không đổi dữ liệu) ===== */
     let currentPage = 1;
     let pageSize = 100;
@@ -1517,7 +1643,9 @@
     /* Dòng Inventory đã xuất hết (Remain (sys) = 0) sẽ tự ẩn khỏi tab Inventory */
     function isInventoryDepleted(r, ix) {
       const picked = ix ? pickedFast(ix, r.material, r.location) : getPickedQty(r.material, r.location);
-      return (Number(r.qtySys) || 0) - picked === 0;
+      const remain = (Number(r.qtySys) || 0) - picked;
+      if (ix) return !invRowAlive({ material: r.material, location: r.location, remainSys: remain }, ix);
+      return remain <= 0;
     }
 
     function renderBadgesAndKPI() {
@@ -1794,7 +1922,7 @@
           const remainSys = qtySys - picked;
           const remainAct = qtyAct - picked;
           return { ...r, qtySys, qtyAct, remainSys, remainAct };
-        }).filter(r => r.remainSys !== 0).filter(r => matchesSearch([
+        }).filter(r => invRowAlive(r, pickIx)).filter(r => matchesSearch([
           r.material, r.description, r.basicMat, r.location,
           r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark, fmtDateTime(createdAtOf(r))
         ]));
@@ -2343,6 +2471,17 @@
         }
       }
 
+      if (currentTab === 'outbound') {
+        const g = stockGuardAvail(data.material, data.location, editingId);
+        const q = Number(data.qtyPick) || 0;
+        const prevO = editingId ? state.outbound.find(r => r.id === editingId) : null;
+        const sameKey = prevO && normKey(prevO.material) === normKey(data.material) && normKey(prevO.location) === normKey(data.location);
+        if (q > g.avail && !(sameKey && q <= (Number(prevO.qtyPick) || 0))) {
+          showToast(`CẢNH BÁO: ${data.material} tại ${data.location} chỉ còn tồn ${Math.max(g.avail, 0).toLocaleString()}, Qty (Pick) ${q.toLocaleString()} vượt tồn nên không thể lưu (tồn kho không được âm).`, 'error');
+          return;
+        }
+      }
+
       if (editingId) {
         const idx = state[currentTab].findIndex(r => r.id === editingId);
         if (idx !== -1) {
@@ -2795,6 +2934,7 @@
         lb.style.display = cnt ? '' : 'none';
         document.getElementById('btnNoStockLogCount').textContent = cnt ? `(${cnt})` : '';
       }
+      updatePendingExportBtn();
     }
     async function removeNoStockLines() {
       const removed = orderLines.filter(isNoStockLine);
@@ -2864,6 +3004,200 @@
       const d = new Date(state.noStockLog.savedAt || Date.now());
       const pad = x => String(x).padStart(2, '0');
       XLSX.writeFile(wb, `Material_khong_co_ton_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.xlsx`);
+    }
+    /* ===== [Mới] Review phiếu xuất kho trước khi lưu bản nháp (chỉ đọc form; việc lưu vẫn do saveOrderDraft thực hiện) ===== */
+    function openDraftPreview() {
+      const filled = orderLines.filter(l => l.material || l.qtyPick || l.brand || l.remark);
+      if (!filled.length) { saveOrderDraft(); return; } // giữ nguyên thông báo "Chưa có dữ liệu để lưu nháp"
+      const headerDO = document.getElementById('orderDO').value.trim();
+      const dtVal = document.getElementById('orderDateTime').value;
+      const when = dtVal ? fmtDateTime(new Date(dtVal).toISOString()) : '';
+      const groups = new Map();
+      filled.forEach(l => {
+        const k = String(l.doNo || '').trim() || headerDO;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(l);
+      });
+      document.getElementById('draftPreviewInfo').textContent = `${filled.length} dòng · ${groups.size} phiếu (mỗi Số DO 1 phiếu) · Mã đơn dự kiến ${document.getElementById('orderCode').value}`;
+      document.getElementById('draftPreviewBody').innerHTML = [...groups].map(([k, arr]) => {
+        const total = arr.reduce((t, l) => t + (Number(l.qtyPick) || 0), 0);
+        return `<div style="border:1px solid var(--slate-200,#e2e8f0);border-radius:12px;padding:12px 14px;margin-bottom:14px;background:rgba(255,255,255,.55)">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+            <div style="font-weight:800;font-size:15px">PHIẾU XUẤT KHO <span style="font-weight:500;opacity:.7;font-size:12px">· Outbound Order (nháp)</span></div>
+            <div style="font-size:12.5px;text-align:right">Số DO: <b>${escapeHtml(k || '(Chưa có DO)')}</b><br>Ngày giờ xuất: <b>${escapeHtml(when)}</b></div>
+          </div>
+          <div style="overflow-x:auto"><table class="ord-table" style="width:100%"><thead><tr><th style="width:36px">#</th><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty (Pick)</th><th>Hiệu</th><th class="col-remark">Remark</th></tr></thead>
+          <tbody>${arr.map((l, i) => `<tr${l.material && !l.matched ? ' class="ol-nostock"' : ''}><td>${i + 1}</td><td>${escapeHtml(l.material)}${l.material && !l.matched ? ' <small style="color:#dc2626">(không có tồn)</small>' : ''}</td><td>${escapeHtml(l.description || '')}</td><td>${escapeHtml(l.basicMat || '')}</td><td>${escapeHtml(l.loc || '')}</td><td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td><td>${escapeHtml(l.brand || '')}</td><td class="col-remark">${escapeHtml(l.remark || '')}</td></tr>`).join('')}
+          <tr><td colspan="5" style="text-align:right;font-weight:700">Tổng Qty (Pick)</td><td class="num" style="font-weight:800">${total.toLocaleString()}</td><td colspan="2"></td></tr></tbody></table></div>
+          <div style="display:flex;justify-content:flex-end;margin-top:10px"><div style="min-width:200px;text-align:center;font-size:12.5px"><b>Người pick hàng</b><div style="opacity:.7;font-size:11px">(Ký, ghi rõ họ tên)</div><div style="height:46px"></div></div></div>
+        </div>`;
+      }).join('');
+      document.getElementById('draftPreviewModal').classList.add('open');
+    }
+    function closeDraftPreview() { document.getElementById('draftPreviewModal').classList.remove('open'); }
+    async function confirmDraftPreview() {
+      closeDraftPreview();
+      await saveOrderDraft();
+    }
+
+    /* ===== [Mới] Hàng chờ xuất: chuyển dòng sang danh sách chờ, xem / đưa lại / xuất Excel ===== */
+    function pendingExportItems() { return (state.pendingExport && state.pendingExport.items) || []; }
+    function updatePendingExportBtn() {
+      const el = document.getElementById('btnPendingExportCount');
+      if (!el) return;
+      const n = pendingExportItems().length;
+      el.textContent = n ? `(${n})` : '';
+    }
+    async function moveLineToPendingExport(i) {
+      const l = orderLines[i];
+      if (!l) return;
+      if (!(l.material || l.qtyPick)) { showToast('Dòng trống, không có gì để chuyển sang hàng chờ xuất.', 'info'); return; }
+      if (!state.pendingExport) state.pendingExport = { items: [] };
+      state.pendingExport.items.push({
+        doNo: orderDoKeyOf(l), material: String(l.material || '').trim(), description: l.description || '', basicMat: l.basicMat || '',
+        qtyPick: l.qtyPick, brand: l.brand || '', remark: l.remark || '', addedAt: new Date().toISOString(),
+        orderCode: document.getElementById('orderCode').value
+      });
+      orderLines.splice(i, 1);
+      if (!orderLines.length) orderLines.push(blankOrderLine());
+      renderOrderLines();
+      await saveState();
+      updatePendingExportBtn();
+      showToast('Đã chuyển dòng sang danh sách hàng chờ xuất.', 'success');
+    }
+    function pendingExportGroups() {
+      const g = new Map();
+      pendingExportItems().forEach((it, idx) => {
+        const k = it.doNo || '(Chưa có DO)';
+        if (!g.has(k)) g.set(k, []);
+        g.get(k).push({ it, idx });
+      });
+      return g;
+    }
+    /* [Mới] Mở từ link DO thì chỉ hiển thị DO đó ('' = hiển thị tất cả) */
+    let pendingExportDo = '';
+    function inPendingExportView(it) { return !pendingExportDo || String(it.doNo || '').trim() === pendingExportDo; }
+    /* [Mới] Chưa mở form đơn xuất thì tự mở rồi nhảy thẳng vào; trả về false nếu không mở được (vd. hết tồn) */
+    function ensureOrderModalForRestore() {
+      const modal = document.getElementById('orderModal');
+      if (modal.classList.contains('open')) return true;
+      openOrderModal();
+      if (!modal.classList.contains('open')) return false;
+      closePendingExport();
+      return true;
+    }
+    function renderPendingExport() {
+      const items = pendingExportItems().filter(inPendingExportView);
+      const groups = new Map([...pendingExportGroups()].filter(([, arr]) => inPendingExportView(arr[0].it)));
+      document.getElementById('pendingExportInfo').textContent = `${items.length} dòng · ${groups.size} DO`;
+      const clearBtn = document.querySelector('#pendingExportModal [onclick="clearPendingExport()"]');
+      if (clearBtn) clearBtn.style.display = pendingExportDo ? 'none' : ''; // đang lọc 1 DO thì ẩn nút xóa toàn bộ
+      document.getElementById('pendingExportBody').innerHTML = items.length ? [...groups].map(([k, arr]) => `
+        <div data-pedo="${escapeHtml(k)}" style="margin-bottom:12px;border-radius:10px;padding:4px">
+          <div style="font-weight:700;margin-bottom:4px"><i class="fa-solid fa-file-lines"></i> ${escapeHtml(k)} <span style="font-weight:500;opacity:.7;font-size:12px">· ${arr.length} dòng</span></div>
+          <table class="ord-table" style="width:100%"><thead><tr><th style="width:40px">#</th><th>Material</th><th>Material Description(EN)</th><th style="width:90px;text-align:right">Qty (Pick)</th><th>Hiệu</th><th>Remark</th><th style="width:92px"></th></tr></thead>
+          <tbody>${arr.map(({ it, idx }, n) => `<tr><td>${n + 1}</td><td><span class="code-badge">${escapeHtml(it.material)}</span></td><td>${escapeHtml(it.description || '')}</td><td style="text-align:right">${escapeHtml(it.qtyPick)}</td><td>${escapeHtml(it.brand || '')}</td><td>${escapeHtml(it.remark || '')}</td>
+            <td style="white-space:nowrap"><button type="button" class="btn btn-danger-ghost" style="color:var(--primary)" onclick="restorePendingExport(${idx})" title="Đưa lại vào đơn xuất"><i class="fa-solid fa-rotate-left"></i></button><button type="button" class="btn btn-danger-ghost" onclick="deletePendingExport(${idx})" title="Xóa khỏi danh sách chờ"><i class="fa-solid fa-trash"></i></button></td></tr>`).join('')}</tbody></table>
+        </div>`).join('') : '<div style="opacity:.7;font-size:13px">Chưa có hàng chờ xuất.</div>';
+    }
+    /* Liên kết số DO: có hàng chờ xuất của DO đó thì bấm để mở "Danh sách hàng chờ xuất" và nhảy tới nhóm DO */
+    function peDoLink(doNo) {
+      const k = String(doNo || '').trim();
+      const has = pendingExportItems().some(it => String(it.doNo || '').trim() === k);
+      return has
+        ? `<b><a href="javascript:void(0)" class="pe-jump" data-do="${escapeHtml(k)}" onclick="openPendingExport(this.dataset.do)" title="Mở Danh sách hàng chờ xuất của ${escapeHtml(k)}">${escapeHtml(k)}</a></b>`
+        : `<b>${escapeHtml(k)}</b>`;
+    }
+    function openPendingExport(doKey) {
+      pendingExportDo = typeof doKey === 'string' ? doKey.trim() : '';
+      renderPendingExport();
+      document.getElementById('pendingExportModal').classList.add('open');
+      if (typeof doKey !== 'string' || !doKey) return;
+      const grp = [...document.querySelectorAll('#pendingExportBody [data-pedo]')].find(el => el.getAttribute('data-pedo') === doKey);
+      if (!grp) return;
+      setTimeout(() => {
+        grp.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        grp.classList.remove('pe-flash'); void grp.offsetWidth; grp.classList.add('pe-flash');
+        setTimeout(() => grp.classList.remove('pe-flash'), 2000);
+      }, 60);
+    }
+    function closePendingExport() { document.getElementById('pendingExportModal').classList.remove('open'); }
+    function pushPendingItemToOrder(it) {
+      if (orderLines.length === 1 && !orderLines[0].material && !orderLines[0].qtyPick) orderLines = [];
+      const nl = blankOrderLine();
+      nl.doNo = it.doNo || '';
+      orderLines.push(nl);
+      const idx = orderLines.length - 1;
+      onOrderLineInput(idx, 'material', it.material); // tự khớp tồn kho / vị trí như khi nhập tay
+      nl.qtyPick = it.qtyPick; nl.brand = it.brand || ''; nl.remark = it.remark || '';
+    }
+    async function restorePendingExport(idx) {
+      const items = pendingExportItems();
+      const it = items[idx];
+      if (!it) return;
+      const jumped = !document.getElementById('orderModal').classList.contains('open');
+      if (!ensureOrderModalForRestore()) return;
+      pushPendingItemToOrder(it);
+      items.splice(idx, 1);
+      renderOrderLines();
+      await saveState();
+      if (jumped) renderCurrentTab();
+      updatePendingExportBtn();
+      renderPendingExport();
+      showToast('Đã đưa dòng trở lại đơn xuất.', 'success');
+    }
+    async function restoreAllPendingExport() {
+      const items = pendingExportItems().filter(inPendingExportView);
+      if (!items.length) return;
+      if (!confirm(`Đưa ${items.length} dòng hàng chờ xuất${pendingExportDo ? ` của ${pendingExportDo}` : ''} trở lại đơn xuất?`)) return;
+      const jumped = !document.getElementById('orderModal').classList.contains('open');
+      if (!ensureOrderModalForRestore()) return;
+      items.forEach(it => pushPendingItemToOrder(it));
+      state.pendingExport.items = pendingExportItems().filter(it => !items.includes(it));
+      renderOrderLines();
+      await saveState();
+      if (jumped) renderCurrentTab();
+      updatePendingExportBtn();
+      renderPendingExport();
+      showToast('Đã đưa tất cả hàng chờ xuất trở lại đơn xuất.', 'success');
+    }
+    async function deletePendingExport(idx) {
+      const items = pendingExportItems();
+      if (!items[idx]) return;
+      if (!confirm('Xóa dòng này khỏi danh sách hàng chờ xuất?')) return;
+      items.splice(idx, 1);
+      await saveState();
+      updatePendingExportBtn();
+      renderPendingExport();
+    }
+    async function clearPendingExport() {
+      if (!pendingExportItems().length) return;
+      if (!confirm('Xóa toàn bộ danh sách hàng chờ xuất?')) return;
+      delete state.pendingExport;
+      await saveState();
+      updatePendingExportBtn();
+      renderPendingExport();
+      showToast('Đã xóa danh sách hàng chờ xuất.', 'success');
+    }
+    function pendingExportRows() {
+      const rows = [];
+      pendingExportGroups().forEach((arr, k) => arr.forEach(({ it }) => rows.push([k, it.material, it.description || '', it.basicMat || '', it.qtyPick, it.brand || '', it.remark || ''])));
+      return rows;
+    }
+    async function copyPendingExport() {
+      const txt = [['DO', 'Material', 'Material Description(EN)', 'Basic Mat.', 'Qty (Pick)', 'Hiệu', 'Remark'], ...pendingExportRows()].map(r => r.join('\t')).join('\n');
+      try { await navigator.clipboard.writeText(txt); showToast('Đã sao chép danh sách.', 'success'); }
+      catch (e) { showToast('Không thể sao chép tự động trên trình duyệt này.', 'error'); }
+    }
+    function exportPendingExport() {
+      const rows = pendingExportRows();
+      if (!rows.length) { showToast('Chưa có hàng chờ xuất.', 'info'); return; }
+      const ws = XLSX.utils.aoa_to_sheet([['DO', 'Material', 'Material Description(EN)', 'Basic Mat.', 'Qty (Pick)', 'Hiệu', 'Remark'], ...rows]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Hang cho xuat');
+      const d = new Date();
+      const pad = x => String(x).padStart(2, '0');
+      XLSX.writeFile(wb, `Hang_cho_xuat_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.xlsx`);
     }
     function renderOrderDoPicker() {
       updateNoStockBtn();
@@ -2961,6 +3295,7 @@
     function closeOrderModal() {
       document.getElementById('orderDoModal').classList.remove('open');
       document.getElementById('noStockLogModal').classList.remove('open');
+      const _pe = document.getElementById('pendingExportModal'); if (_pe) _pe.classList.remove('open');
       document.getElementById('orderModal').classList.remove('open');
     }
 
@@ -2979,13 +3314,14 @@
           <td><input id="ol_description_${i}" value="${escapeHtml(l.description)}" readonly /></td>
           <td><input id="ol_basicMat_${i}" value="${escapeHtml(l.basicMat)}" readonly /></td>
           <td><input id="ol_loc_${i}" value="${escapeHtml(l.loc)}" readonly /></td>
+          <td><input id="ol_avail_${i}" value="${l.matched ? lineAvailAtLoc(l).toLocaleString() : ''}" readonly style="text-align:right;font-weight:600" /></td>
           <td>
             <input class="qty" type="number" step="any" min="0" value="${escapeHtml(l.qtyPick)}" oninput="onOrderLineInput(${i}, 'qtyPick', this.value)" />
             <div id="ol_hint_${i}" style="font-size:11px;margin-top:3px"></div>
           </td>
           <td><input value="${escapeHtml(l.brand || '')}" oninput="onOrderLineInput(${i}, 'brand', this.value)" /></td>
           <td class="col-remark"><input value="${escapeHtml(l.remark)}" oninput="onOrderLineInput(${i}, 'remark', this.value)" /></td>
-          <td><button type="button" class="btn btn-danger-ghost" onclick="removeOrderLine(${i})" title="Xóa dòng"><i class="fa-solid fa-trash"></i></button></td>
+          <td style="white-space:nowrap"><button type="button" class="btn btn-danger-ghost" style="color:#d97706" onclick="moveLineToPendingExport(${i})" title="Chuyển sang danh sách hàng chờ xuất"><i class="fa-solid fa-hourglass-half"></i></button><button type="button" class="btn btn-danger-ghost" onclick="removeOrderLine(${i})" title="Xóa dòng"><i class="fa-solid fa-trash"></i></button></td>
         </tr>
       `).join('');
       orderLines.forEach((_, i) => updateOrderHint(i));
@@ -3033,11 +3369,21 @@
 
     function updateOrderHint(i) {
       const l = orderLines[i];
+      const negAll = l.material ? getNegativeStock(l.material) : [];
+      const negSum = negAll.reduce((t, x) => t + x.remainSys, 0);
+      const availEl = document.getElementById(`ol_avail_${i}`);
+      if (availEl) {
+        availEl.value = l.matched ? lineAvailAtLoc(l).toLocaleString() : (negAll.length ? negSum.toLocaleString() : '');
+        availEl.style.color = (!l.matched && negAll.length) ? '#dc2626' : '';
+      }
       const el = document.getElementById(`ol_hint_${i}`);
       if (!el) return;
       el.textContent = '';
       if (!l.matched) {
-        if (l.material) { el.style.color = '#dc2626'; el.textContent = 'Không có tồn kho'; }
+        if (l.material && negAll.length) {
+          el.style.color = '#dc2626';
+          el.textContent = `Tồn bị âm (${negAll.map(x => `${x.location || '—'}: ${x.remainSys.toLocaleString()}`).join(', ')}) – không thể xuất`;
+        } else if (l.material) { el.style.color = '#dc2626'; el.textContent = 'Không có tồn kho'; }
         return;
       }
       const qty = Number(l.qtyPick) || 0;
@@ -3055,6 +3401,10 @@
       } else if (qty > availLoc) {
         el.style.color = '#d97706';
         el.textContent = 'Sẽ lấy thêm từ vị trí khác';
+      }
+      if (negAll.length && !el.textContent) {
+        el.style.color = '#d97706';
+        el.textContent = `Vị trí âm không xuất được: ${negAll.map(x => `${x.location || '—'} (${x.remainSys.toLocaleString()})`).join(', ')}`;
       }
     }
 
@@ -3182,6 +3532,11 @@
         const matKey = normKey(l.material);
         const qty = Number(l.qtyPick) || 0;
         if (!l.matched || l.matched !== matKey) {
+          const negL = getNegativeStock(matKey);
+          if (negL.length) {
+            alertToast(`Dòng ${n + 1}: ${l.material} đang bị TỒN ÂM (${negL.map(x => `${x.location || '—'}: ${x.remainSys.toLocaleString()}`).join(', ')}) nên không thể xuất. Hãy kiểm tra lại Inventory/Outbound.`);
+            return;
+          }
           showToast(`Dòng ${n + 1}: Material không có tồn kho trong Inventory`, 'error');
           return;
         }
@@ -3292,6 +3647,7 @@
     }
 
     function renderOrderList() {
+      syncAllActShortages();
       const orders = state.outboundOrders || [];
       const body = document.getElementById('orderListBody');
       if (!orders.length) {
@@ -3348,7 +3704,7 @@
               const open = expandedOrderId === o.id;
               return `
                 <tr data-oid="${o.id}">
-                  <td>${isOrderShort(o) ? `<i class="fa-solid fa-triangle-exclamation ord-short-ico" title="Đơn đang pick thiếu"></i> ` : ''}<span class="code-badge">${escapeHtml(o.code)}</span>${isOrderShort(o) ? `<span class="ord-short-tag">THIẾU</span>` : ''}${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: <b>${escapeHtml(o.doNo)}</b></div>` : ''}</td>
+                  <td>${isOrderShort(o) ? `<i class="fa-solid fa-triangle-exclamation ord-short-ico" title="Đơn đang pick thiếu"></i> ` : ''}<span class="code-badge">${escapeHtml(o.code)}</span>${isOrderShort(o) ? `<span class="ord-short-tag">THIẾU</span>` : ''}${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: ${peDoLink(o.doNo)}</div>` : ''}</td>
                   <td>${escapeHtml(fmtDateTime(o.exportedAt))}</td>
                   <td class="num" style="text-align:center">${o.lines.length}</td>
                   <td class="num" style="text-align:center">${total.toLocaleString()}</td>
@@ -3356,6 +3712,7 @@
                     <button class="btn btn-outline btn-sm" onclick="toggleOrderDetail('${o.id}')" title="Xem" aria-label="Xem"><i class="fa-solid ${open ? 'fa-eye-slash' : 'fa-eye'}"></i></button>
                     ${canPickShortage(o) ? `<button class="btn btn-success btn-sm" onclick="pickShortage('${o.id}')"><i class="fa-solid fa-boxes-packing"></i> Pick bù</button>` : ''}
                     <button class="btn btn-primary btn-sm" onclick="exportOrderPDF('${o.id}')" title="PDF tất cả phiếu" aria-label="PDF"><i class="fa-solid fa-file-pdf"></i></button>
+                    <button class="btn btn-success btn-sm" onclick="exportOrderExcel('${o.id}')" title="Xuất Excel" aria-label="Excel"><i class="fa-solid fa-file-excel"></i></button>
                     <button class="btn btn-outline btn-sm" onclick="exportOrderPDF('${o.id}', true)" title="Print" aria-label="Print"><i class="fa-solid fa-print"></i></button>
                     ${orderSheetsToggleHtml(o)}
                     <button class="btn btn-danger-ghost" onclick="deleteOrder('${o.id}')" title="Xóa đơn"><i class="fa-solid fa-trash"></i></button>
@@ -3579,12 +3936,63 @@
       return `<button class="btn ${on ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setPxkSort('${key}')" title="Sắp xếp ${label} (bấm lần nữa để đảo chiều, lần 3 để bỏ sắp xếp)"><i class="fa-solid fa-arrow-down-a-z"></i> ${label} ${arrow}</button>`;
     }
 
-    function orderLinesTableHtml(ls) {
+    /* [Mới] Act. Qty: lưu riêng ở l.actQty; chưa chỉnh thì lấy theo Qty (Pick). Không đụng tới qtyPick / tồn kho */
+    function actQtyOf(l) { return (l.actQty === undefined || l.actQty === null || l.actQty === '') ? (Number(l.qtyPick) || 0) : l.actQty; }
+    function actQtyDiffers(l) { return Number(actQtyOf(l)) !== (Number(l.qtyPick) || 0); }
+    async function setActQty(inp) {
+      const o = (state.outboundOrders || []).find(x => x.id === inp.getAttribute('data-ord'));
+      const l = o && o.lines[Number(inp.getAttribute('data-li'))];
+      if (!l) return;
+      const v = inp.value.trim();
+      if (v === '' || isNaN(Number(v)) || Number(v) < 0) { delete l.actQty; inp.value = Number(l.qtyPick) || 0; }
+      else l.actQty = Number(v);
+      const diff = actQtyDiffers(l);
+      inp.style.borderColor = diff ? '#f59e0b' : '';
+      inp.style.background = diff ? '#fffbeb' : '';
+      syncActShortage(o, l.material);
+      await saveState();
+      renderCurrentTab();
+      renderOrderList();
+      showToast('Đã lưu Act. Qty.', 'success');
+    }
+    /* [Mới] Xuất Excel 1 đơn xuất: các dòng + Act. Qty + các dòng mã thiếu (chỉ đọc dữ liệu) */
+    function exportOrderExcel(id) {
+      const o = (state.outboundOrders || []).find(x => x.id === id);
+      if (!o) return;
+      const head = ['Mã đơn', 'Số DO', 'Ngày giờ xuất', 'Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty (Pick)', 'Hiệu', 'Remark', 'Act. Qty'];
+      const aoa = [head];
+      (o.lines || []).forEach(l => aoa.push([o.code, o.doNo || '', fmtDateTime(o.exportedAt), l.material, l.description || '', l.basicMat || '', l.location || '', Number(l.qtyPick) || 0, l.brand || '', l.remark || '', Number(actQtyOf(l)) || 0]));
+      const tmp = document.createElement('div');
+      tmp.innerHTML = orderShortagesHtml(o);
+      const notes = [...tmp.querySelectorAll('div > div')].map(d => d.textContent.trim()).filter(Boolean);
+      if (notes.length) { aoa.push([]); aoa.push(['Mã còn thiếu']); notes.forEach(t => aoa.push([t])); }
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = [{ wch: 18 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 28 }, { wch: 30 }, { wch: 12 }, { wch: 11 }, { wch: 10 }, { wch: 22 }, { wch: 10 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Don xuat');
+      XLSX.writeFile(wb, `${String(o.code || 'don_xuat').replace(/[\\/:*?"<>|]/g, '_')}.xlsx`);
+    }
+    function orderLinesTableHtml(ls, ord) {
+      /* [Mới] Cột "Act. Qty" (có thể chỉnh sửa): = Qty (Pick) khi đủ; nếu thực tế ít hơn yêu cầu thì đánh dấu mã còn thiếu (chỉ hiển thị, đọc dữ liệu sẵn có) */
+      const shortByMat = new Map();
+      ((ord && ord.shortages) || []).forEach(x => {
+        if (!(x.shortage > 0)) return;
+        const k = normKey(x.material);
+        const cur = shortByMat.get(k) || { required: 0, picked: 0, shortage: 0 };
+        cur.required += Number(x.required) || 0; cur.picked += Number(x.picked) || 0; cur.shortage += Number(x.shortage) || 0;
+        shortByMat.set(k, cur);
+      });
+      const tagged = new Set();
       return `<table class="ord-table">
-        <thead><tr><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty (Pick)</th><th>Hiệu</th><th class="col-remark">Remark</th></tr></thead>
+        <thead><tr><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty (Pick)</th><th>Hiệu</th><th class="col-remark">Remark</th><th class="num">Act. Qty</th></tr></thead>
         <tbody>
-          ${sortPxkLines(ls).map(l => `
-            <tr>
+          ${sortPxkLines(ls).map(l => {
+            const k = normKey(l.material);
+            const sh = shortByMat.get(k);
+            const showTag = !!sh && !tagged.has(k);
+            if (showTag) tagged.add(k);
+            return `
+            <tr${sh ? ' style="background:rgba(254,226,226,0.45)"' : ''}>
               <td>${escapeHtml(l.material)}</td>
               <td>${escapeHtml(l.description)}</td>
               <td>${escapeHtml(l.basicMat)}</td>
@@ -3592,13 +4000,84 @@
               <td class="num">${(Number(l.qtyPick) || 0).toLocaleString()}</td>
               <td>${escapeHtml(l.brand || '')}</td>
               <td class="col-remark">${escapeHtml(l.remark)}</td>
-            </tr>`).join('')}
+              <td class="num" style="${sh ? 'color:#dc2626;' : ''}font-weight:700"><input class="qty" type="number" step="any" min="0" value="${escapeHtml(actQtyOf(l))}" ${ord ? `data-ord="${escapeHtml(ord.id)}" data-li="${ord.lines.indexOf(l)}" onchange="setActQty(this)"` : 'readonly'} title="Chỉnh sửa Act. Qty (không ảnh hưởng Qty (Pick) và tồn kho)" style="font-weight:700;${sh ? 'color:#dc2626;' : ''}${actQtyDiffers(l) ? 'border-color:#f59e0b;background:#fffbeb;' : ''}" />${showTag ? `<div><span class="ord-short-tag" style="margin-left:0;white-space:nowrap" title="Yêu cầu ${sh.required.toLocaleString()}, đã pick ${sh.picked.toLocaleString()}, còn thiếu ${sh.shortage.toLocaleString()}"><i class="fa-solid fa-triangle-exclamation"></i> MÃ CÒN THIẾU ${sh.shortage.toLocaleString()} / ${sh.required.toLocaleString()}</span></div>` : ''}</td>
+            </tr>`; }).join('')}
         </tbody>
       </table>`;
     }
 
+    /* [Mới] Danh sách hàng chờ xuất của cùng Số DO, hiển thị sau các dòng mã thiếu (chỉ đọc dữ liệu) */
+    function orderPendingExportHtml(o) {
+      const doKey = String(o.doNo || '').trim();
+      const items = pendingExportItems().filter(it => String(it.doNo || '').trim() === doKey);
+      if (!items.length) return '';
+      return `<div id="pe_blk_${escapeHtml(o.id)}" style="margin-top:12px;text-align:left;border-radius:10px;padding:4px">
+        <div style="font-weight:700;margin-bottom:6px;color:#d97706"><i class="fa-solid fa-hourglass-half"></i> Danh sách chờ hàng xuất${doKey ? ` (DO: ${peDoLink(doKey)})` : ''} <span style="font-weight:500;opacity:.7;font-size:12px">· ${items.length} dòng</span></div>
+        <table class="ord-table"><thead><tr><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th class="num">Qty (Pick)</th><th>Hiệu</th><th class="col-remark">Remark</th></tr></thead>
+        <tbody>${items.map(it => `<tr data-pemat="${escapeHtml(normKey(it.material))}"><td>${escapeHtml(it.material)}</td><td>${escapeHtml(it.description || '')}</td><td>${escapeHtml(it.basicMat || '')}</td><td class="num">${(Number(it.qtyPick) || 0).toLocaleString()}</td><td>${escapeHtml(it.brand || '')}</td><td class="col-remark">${escapeHtml(it.remark || '')}</td></tr>`).join('')}</tbody></table>
+      </div>`;
+    }
+    /* [Mới] Bấm dòng mã thiếu => nhảy tới "Danh sách chờ hàng xuất" của đơn và nhấp nháy (ưu tiên dòng cùng Material) */
+    function jumpToPendingExport(orderId, material) {
+      const blk = document.getElementById(`pe_blk_${orderId}`);
+      if (!blk) return;
+      blk.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const k = normKey(material);
+      const rows = [...blk.querySelectorAll('tr[data-pemat]')].filter(r => k && r.getAttribute('data-pemat') === k);
+      const targets = rows.length ? rows : [blk];
+      targets.forEach(el => { el.classList.remove('pe-flash'); void el.offsetWidth; el.classList.add('pe-flash'); });
+      setTimeout(() => targets.forEach(el => el.classList.remove('pe-flash')), 2000);
+    }
     function orderShortagesHtml(o) {
-      return (o.shortages || []).map(x => `<div style="color:${x.shortage > 0 ? '#dc2626' : '#16a34a'};margin-top:4px">${escapeHtml(x.material)}: yêu cầu ${x.required.toLocaleString()}, đã pick ${x.picked.toLocaleString()}, <b>còn thiếu ${x.shortage.toLocaleString()}</b></div>`).join('');
+      /* Dòng mã thiếu: gồm thiếu lúc tạo đơn và thiếu do Act. Qty < Qty (Pick) (đã đồng bộ vào o.shortages bởi syncActShortage) */
+      const hasPE = pendingExportItems().some(it => String(it.doNo || '').trim() === String(o.doNo || '').trim());
+      const jmp = m => hasPE ? `onclick="jumpToPendingExport('${o.id}', '${escapeHtml(String(m || '').replace(/'/g, ''))}')" title="Bấm để xem Danh sách chờ hàng xuất" class="pe-jump"` : '';
+      const rows = (o.shortages || []).map(x => {
+        const reason = (x.shortage > 0 && (x.actBased || x.actAdj)) ? ' <span style="font-weight:400">(thiếu thực tế so với yêu cầu từ hệ thống)</span>' : '';
+        return `<div ${jmp(x.material)} style="color:${x.shortage > 0 ? '#dc2626' : '#16a34a'};margin-top:4px">${escapeHtml(x.material)}: yêu cầu ${x.required.toLocaleString()}, đã pick ${x.picked.toLocaleString()}, <b>còn thiếu ${x.shortage.toLocaleString()}</b>${reason}</div>`;
+      });
+      return `<div data-short-ord="${escapeHtml(o.id)}">${rows.join('')}</div>`;
+    }
+
+    /* [Mới] Đồng bộ phần thiếu do Act. Qty < Qty (Pick) vào o.shortages để Pick bù, tag THIẾU, Messenger... dùng chung logic thiếu hiện có.
+       Không đổi qtyPick / tồn kho. Dòng pick bù không tính vào số yêu cầu. */
+    function syncActShortage(o, material) {
+      if (!o) return;
+      if (!o.shortages) o.shortages = [];
+      const k = normKey(material);
+      const lines = (o.lines || []).filter(l => normKey(l.material) === k);
+      if (!lines.length) return;
+      const isBu = l => String(l.remark || '').startsWith('Pick bù ');
+      const mainPick = lines.filter(l => !isBu(l)).reduce((t, l) => t + (Number(l.qtyPick) || 0), 0);
+      const act = lines.reduce((t, l) => t + (Number(actQtyOf(l)) || 0), 0);
+      const edited = lines.some(actQtyDiffers);
+      const hasBu = lines.some(isBu);
+      const entries = o.shortages.filter(x => normKey(x.material) === k);
+      const r6 = n => Number(n.toFixed(6));
+      if (!entries.length) {
+        if (!edited) return;
+        const sh = r6(mainPick - act);
+        if (sh <= 0) return;
+        o.shortages.push({ material: k, description: lines[0].description || '', required: mainPick, picked: act, shortage: sh, actBased: true, actAdj: true });
+        return;
+      }
+      if (!edited && !entries.some(x => x.actBased || x.actAdj)) return;
+      const first = entries[0];
+      const req = entries.every(x => x.actBased) ? mainPick : entries.reduce((t, x) => t + (Number(x.required) || 0), 0);
+      first.required = req;
+      first.picked = act;
+      first.shortage = Math.max(r6(req - act), 0);
+      first.actAdj = edited;
+      entries.slice(1).forEach(x => { const i = o.shortages.indexOf(x); if (i >= 0) o.shortages.splice(i, 1); });
+      if (first.actBased && first.shortage <= 0 && !edited && !hasBu) { const i = o.shortages.indexOf(first); if (i >= 0) o.shortages.splice(i, 1); }
+    }
+    function syncAllActShortages() {
+      (state.outboundOrders || []).forEach(o => {
+        const mats = new Set();
+        (o.lines || []).forEach(l => { if (actQtyDiffers(l)) mats.add(l.material); });
+        (o.shortages || []).forEach(x => { if (x.actBased || x.actAdj) mats.add(x.material); });
+        mats.forEach(m => syncActShortage(o, m));
+      });
     }
 
     /* Nội dung hàng chi tiết khi bấm icon xem: tất cả (như cũ) hoặc một phiếu riêng */
@@ -3607,7 +4086,7 @@
       const bu = allPickBuLines(o);
       const backBtn = `<button class="btn btn-outline btn-sm" style="margin-left:8px" onclick="viewOrderSheet('${o.id}', '${vs}')">Xem tất cả</button>`;
       if (vs === 'main') {
-        return `<div style="font-weight:700;margin:0 0 6px">Phiếu xuất kho${backBtn}</div>${orderLinesTableHtml(o.lines.filter(l => !String(l.remark || '').startsWith('Pick bù ')))}${orderShortagesHtml(o)}`;
+        return `<div style="font-weight:700;margin:0 0 6px">Phiếu xuất kho${backBtn}</div>${orderLinesTableHtml(o.lines.filter(l => !String(l.remark || '').startsWith('Pick bù ')), o)}${orderShortagesHtml(o)}${orderPendingExportHtml(o)}`;
       }
       if (vs.startsWith('bu:')) {
         const g = groupPickBuByDate(bu).find(x => x.key === vs.slice(3));
@@ -3616,11 +4095,18 @@
           return `<div style="font-weight:700;margin:0 0 6px">Phiếu xuất kho - bổ sung thiếu${d}${backBtn}</div>${pickBuTableHtml(g.lines, 'ord-table')}`;
         }
       }
-      return `${orderLinesTableHtml(o.lines)}${bu.length ? `<div style="font-weight:700;margin:14px 0 6px">Phiếu bổ sung thiếu</div>${pickBuTableHtml(bu, 'ord-table')}` : ''}${orderShortagesHtml(o)}`;
+      return `${orderLinesTableHtml(o.lines, o)}${bu.length ? `<div style="font-weight:700;margin:14px 0 6px">Phiếu bổ sung thiếu</div>${pickBuTableHtml(bu, 'ord-table')}` : ''}${orderShortagesHtml(o)}${orderPendingExportHtml(o)}`;
     }
 
     async function deleteOrder(id) {
-      if (!confirm('Xóa đơn xuất này khỏi danh sách?\n(Các dòng đã ghi trong bảng Outbound được giữ nguyên.)')) return;
+      /* [Mới] Đơn đã hoàn trả FULL (mọi dòng Outbound của đơn có Qty = 0 sau khi trả) thì xóa đơn cũng xóa luôn các dòng đó khỏi tab Outbound,
+         thay vì để lại thành các dòng không còn ngày xuất. Đơn chưa/không trả hết: giữ nguyên như cũ. */
+      const ordRows = (state.outbound || []).filter(r => r.orderId === id);
+      const fullyReturned = ordRows.length > 0 && ordRows.every(r => !(Number(r.qtyPick) > 0));
+      if (!confirm(fullyReturned
+        ? 'Xóa đơn xuất này khỏi danh sách?\n(Đơn đã hoàn trả đủ: các dòng của đơn cũng sẽ bị xóa khỏi tab Outbound.)'
+        : 'Xóa đơn xuất này khỏi danh sách?\n(Các dòng đã ghi trong bảng Outbound được giữ nguyên.)')) return;
+      if (fullyReturned) state.outbound = state.outbound.filter(r => r.orderId !== id);
       state.outboundOrders = (state.outboundOrders || []).filter(o => o.id !== id);
       if (expandedOrderId === id) expandedOrderId = null;
       await saveState();
@@ -3889,7 +4375,7 @@
           const qtySys = Number(r.qtySys) || 0;
           const qtyAct = Number(r.qtyAct) || 0;
           return { ...r, qtySys, qtyAct, remainSys: qtySys - picked, remainAct: qtyAct - picked };
-        }).filter(r => r.remainSys !== 0).filter(r => matchesSearch([
+        }).filter(r => invRowAlive(r, pickIx)).filter(r => matchesSearch([
           r.material, r.description, r.basicMat, r.location,
           r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark, fmtDateTime(createdAtOf(r))
         ])).map(r => [r.material, r.description, r.basicMat, r.location, r.qtySys, r.qtyAct, r.remainSys, r.remainAct, r.remark, fmtDateTime(createdAtOf(r))]);
@@ -4041,7 +4527,17 @@
               });
               importedCount++;
             });
+            const invSeen = new Set(state.inventory.map(i => normKey(i.material) + '\u0001' + normKey(i.location)));
+            const dupWarn = [];
+            newInv.forEach(i => {
+              const k = normKey(i.material) + '\u0001' + normKey(i.location);
+              if (invSeen.has(k)) dupWarn.push(`${i.material}@${i.location}`);
+              invSeen.add(k);
+            });
+            const nonPos = newInv.filter(i => !(Number(i.qtySys) > 0)).length;
             state.inventory = newInv.reverse().concat(state.inventory);
+            if (dupWarn.length) alertToast(`THÔNG BÁO: ${dupWarn.length} dòng trùng Material + Location với dữ liệu đã có (${dupWarn.slice(0, 5).join('; ')}${dupWarn.length > 5 ? '…' : ''}). Các dòng trùng đã được tự động cộng gộp.`);
+            if (nonPos) alertToast(`CẢNH BÁO: ${nonPos} dòng có Qty (Sys) ≤ 0 sẽ không hiển thị trong Inventory (tồn phải lớn hơn 0).`);
           } else if (importTargetTab === 'inbound') {
             const newInbound = [];
             rows.forEach(r => {
@@ -4067,6 +4563,7 @@
             state.inbound = newInbound.reverse().concat(state.inbound);
           } else if (importTargetTab === 'outbound') {
             const newOut = [];
+            const impUsed = new Map(), overRows = [];
             rows.forEach(r => {
               const material = String(pickCol(r, ['Material', 'Mat'])).trim().toUpperCase();
               if (!material) return;
@@ -4076,6 +4573,11 @@
               const location = String(pickCol(r, ['Location', 'Loc'])).trim();
               const qtyPick = Number(pickCol(r, ['Qty (Pick)', 'Qty(Pick)', 'QtyPick', 'Qty_Pick'])) || 0;
 
+              const impKey = material + '\u0001' + location.trim().toUpperCase();
+              const gAvail = stockGuardAvail(material, location).avail - (impUsed.get(impKey) || 0);
+              if (qtyPick > gAvail) { overRows.push(`${material}@${location} (pick ${qtyPick}, còn ${Math.max(gAvail, 0)})`); return; }
+              impUsed.set(impKey, (impUsed.get(impKey) || 0) + qtyPick);
+
               newOut.push({
                 id: `o_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                 material, description, basicMat, location, qtyPick, remark: 'Imported'
@@ -4083,6 +4585,7 @@
               importedCount++;
             });
             state.outbound = newOut.reverse().concat(state.outbound);
+            if (overRows.length) alertToast(`CẢNH BÁO: bỏ qua ${overRows.length} dòng Outbound vượt tồn (tồn không được âm): ${overRows.slice(0, 5).join('; ')}${overRows.length > 5 ? '…' : ''}`);
           } else if (importTargetTab === 'putaway') {
             /* [Mới] Import Putaway chỉ lưu vào BẢN NHÁP; bấm "Phê duyệt" mới nhập vào Putaway (và Inbound nếu Done) */
             const newDraft = [];
@@ -4241,6 +4744,10 @@
     // Init with IndexedDB
     (async function initApp() {
       state = await idbGetState();
+      try {
+        const nMerged = mergeDuplicateInventory();
+        if (nMerged) { await saveState(); showToast(`Đã gộp ${nMerged} dòng Inventory trùng Material + Location`, 'info'); }
+      } catch (e) { console.error('Lỗi gộp dòng Inventory:', e); }
       renderBadgesAndKPI();
       renderCurrentTab();
     })();
@@ -4428,6 +4935,32 @@
   </script>
 
   <!-- ===== Bổ sung: Trả hàng Outbound về Inventory ===== -->
+  <div class="modal-backdrop" id="negStockModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-triangle-exclamation" style="color:#dc2626"></i> Danh sách tồn âm</h3>
+        <button class="modal-close" onclick="closeNegStock()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="order-body">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:10px">
+          <input type="text" id="nsSearch" placeholder="Tìm Material, mô tả, Location..." oninput="renderNegStock()" style="flex:0 1 33%;min-width:180px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px" />
+          <span id="nsCount" style="font-size:13px;font-weight:600;white-space:nowrap"></span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="exportNegStock()" title="Xuất Excel danh sách tồn âm"><i class="fa-solid fa-file-excel"></i> Xuất Excel</button>
+        </div>
+        <div style="font-size:12.5px;color:#64748b;margin-bottom:8px">Remain (sys) = tổng Qty (Sys) tại Material + Location trừ tổng Qty (Pick) đã xuất. Tồn âm không hiển thị trong Inventory và không thể xuất kho.</div>
+        <div style="overflow-x:auto">
+          <table class="ord-table" style="min-width:820px">
+            <thead><tr><th style="width:40px">#</th><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty ( Sys )</th><th class="num">Đã xuất (Pick)</th><th class="num">Remain (sys)</th><th class="num">Remain (Act)</th></tr></thead>
+            <tbody id="nsBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeNegStock()">Đóng</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="returnModal">
     <div class="modal wide">
       <div class="modal-header">
@@ -4530,10 +5063,69 @@
       showToast(`Đã trả ${items.length} dòng về Inventory`, 'success');
     }
 
+    /* ===== Danh sách tồn âm (tab Inventory) ===== */
+    let nsRows = [];
+    function nsFiltered() {
+      const q = (document.getElementById('nsSearch').value || '').trim().toLowerCase();
+      return nsRows.filter(r => !q || [r.material, r.description, r.basicMat, r.location].join(' ').toLowerCase().includes(q));
+    }
+    function renderNegStock() {
+      const list = nsFiltered();
+      document.getElementById('nsCount').textContent = `${list.length.toLocaleString()} / ${nsRows.length.toLocaleString()} dòng tồn âm`;
+      const body = document.getElementById('nsBody');
+      if (!list.length) { body.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b">${nsRows.length ? 'Không có dòng phù hợp' : 'Không có tồn âm'}</td></tr>`; return; }
+      body.innerHTML = list.map((r, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><span class="code-badge">${escapeHtml(r.material)}</span></td>
+          <td>${escapeHtml(r.description)}</td>
+          <td>${escapeHtml(r.basicMat)}</td>
+          <td>${escapeHtml(r.location)}</td>
+          <td class="num">${r.qtySys.toLocaleString()}</td>
+          <td class="num">${r.picked.toLocaleString()}</td>
+          <td class="num"><span class="remain-neg">${r.remainSys.toLocaleString()}</span></td>
+          <td class="num"><span class="${remainClass(r.remainAct)}">${r.remainAct.toLocaleString()}</span></td>
+        </tr>`).join('');
+    }
+    function openNegStock() {
+      nsRows = getAllNegativeStock();
+      document.getElementById('nsSearch').value = '';
+      renderNegStock();
+      document.getElementById('negStockModal').classList.add('open');
+    }
+    function closeNegStock() { document.getElementById('negStockModal').classList.remove('open'); }
+    function exportNegStock() {
+      const list = nsFiltered();
+      if (!list.length) { showToast('Không có dữ liệu tồn âm để xuất!', 'info'); return; }
+      const aoa = [['Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Qty ( Sys )', 'Đã xuất (Pick)', 'Remain (sys)', 'Remain (Act)']]
+        .concat(list.map(r => [r.material, r.description, r.basicMat, r.location, r.qtySys, r.picked, r.remainSys, r.remainAct]));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Ton am');
+      XLSX.writeFile(wb, 'Ton_am.xlsx');
+    }
+    function updateNegStockBtn() {
+      const b = document.getElementById('negStockBtn');
+      if (!b) return;
+      const on = currentTab === 'inventory';
+      b.style.display = on ? '' : 'none';
+      if (!on) return;
+      const n = getAllNegativeStock().length;
+      document.getElementById('negStockCount').textContent = n ? n.toLocaleString() : '';
+      b.style.color = n ? 'var(--danger)' : '';
+      b.style.borderColor = n ? 'var(--danger)' : '';
+    }
+    const nsOriginalBadges = renderBadgesAndKPI;
+    renderBadgesAndKPI = function (...args) {
+      const r = nsOriginalBadges.apply(this, args);
+      try { updateNegStockBtn(); } catch (e) { console.error(e); }
+      return r;
+    };
+
     const rtOriginalRender = renderCurrentTab;
     renderCurrentTab = function (...args) {
       rtOriginalRender.apply(this, args);
       document.getElementById('returnBtn').style.display = currentTab === 'outbound' ? '' : 'none';
+      try { updateNegStockBtn(); } catch (e) { console.error(e); }
     };
   </script>
 
@@ -6818,10 +7410,52 @@
       await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
     }
 
+    /* [Mới] Remark cho thay đổi do Outbound: ghi đúng Số DO xuất và Số DO hoàn trả.
+       So sánh các dòng Outbound trước/sau khi lưu: dòng mới hoặc Qty tăng = Xuất; Qty giảm hoặc dòng bị xóa = Hoàn trả. Số DO lấy từ đơn xuất (orderId). */
+    function ivhDoNotes(before, after) {
+      const notes = new Map();
+      try {
+        const bOut = (before && before.outbound) || [];
+        const aOut = JSON.parse(after.outbound || '[]');
+        const orders = [...JSON.parse(after.outboundOrders || '[]'), ...((before && before.outboundOrders) || [])];
+        const doOf = r => {
+          const o = orders.find(x => x.id === r.orderId);
+          return o ? (String(o.doNo || '').trim() || `${o.code} (chưa có DO)`) : '';
+        };
+        const add = (r, kind) => {
+          const d = doOf(r);
+          if (!d) return;
+          const k = normKey(r.material) + '|' + normKey(r.location);
+          if (!notes.has(k)) notes.set(k, { out: new Set(), ret: new Set() });
+          notes.get(k)[kind].add(d);
+        };
+        const bMap = new Map(bOut.map(r => [r.id, r]));
+        const aIds = new Set();
+        aOut.forEach(r => {
+          aIds.add(r.id);
+          const b = bMap.get(r.id);
+          const q = Number(r.qtyPick) || 0;
+          if (!b) { if (q > 0) add(r, 'out'); return; }
+          const d = q - (Number(b.qtyPick) || 0);
+          if (d > 0) add(r, 'out'); else if (d < 0) add(r, 'ret');
+        });
+        bOut.forEach(r => { if (!aIds.has(r.id) && (Number(r.qtyPick) || 0) > 0) add(r, 'ret'); });
+      } catch (e) { console.error('Lỗi Remark DO lịch sử:', e); }
+      const out = new Map();
+      notes.forEach((v, k) => {
+        const parts = [];
+        if (v.out.size) parts.push(`Xuất theo DO: ${[...v.out].join(', ')}`);
+        if (v.ret.size) parts.push(`Hoàn trả DO: ${[...v.ret].join(', ')}`);
+        if (parts.length) out.set(k, parts.join('; '));
+      });
+      return out;
+    }
+
     /* Bọc saveState: đọc dữ liệu cũ TRƯỚC khi ghi, sau đó vẫn gọi nguyên hàm saveState cũ */
     const ivhOriginalSaveState = saveState;
     saveState = function (...args) {
       let job = null;
+      try { mergeDuplicateInventory(); } catch (e) { console.error('Lỗi gộp dòng Inventory:', e); }
       try {
         const beforeP = idbGetState();   // giao dịch đọc được tạo trước giao dịch ghi
         const newMap = ivhSnapshot(state);
@@ -6837,7 +7471,11 @@
         const entries = ivhDiff(ivhSnapshot(before), job.newMap);
         if (!entries.length) return;
         const source = ivhSources(before, job.after);
-        return ivhWrite(entries.map(e => ({ ...e, source, at: job.at, user: job.user })));
+        const doNotes = ivhDoNotes(before, job.after);
+        return ivhWrite(entries.map(e => {
+          const note = doNotes.get(normKey(e.material) + '|' + normKey(e.location));
+          return { ...e, ...(note ? { doNote: note } : {}), source, at: job.at, user: job.user };
+        }));
       }).catch(e => console.error('Lỗi lịch sử Inventory:', e));
 
       return result;
@@ -6852,7 +7490,7 @@
       return ivhAll.filter(e => {
         const day = dateKeyOf(e.at);
         return (!type || e.type === type) && (!from || day >= from) && (!to || day <= to)
-          && (!q || [e.material, e.location, e.user, e.source].join(' ').toLowerCase().includes(q));
+          && (!q || [e.material, e.location, e.user, e.source, e.doNote || ''].join(' ').toLowerCase().includes(q));
       });
     }
 
@@ -6904,6 +7542,7 @@
 
     /* ---- Cột Transaction / Remarks (tính khi hiển thị từ dữ liệu đã lưu, không đổi cách ghi lịch sử) ---- */
     function ivhRemark(e) {
+      if (e.doNote) return String(e.doNote);   // [Mới] thay đổi do Outbound: Remark = Số DO xuất / Số DO hoàn trả
       if (e.remark !== undefined && e.remark !== null) return String(e.remark);
       const c = e.changes.find(x => x[0] === 'remark');   // bản ghi cũ chưa lưu remark: lấy từ thay đổi Remark (nếu có)
       return c ? String(c[2] !== null ? c[2] : (c[1] ?? '')) : '';
@@ -9212,6 +9851,69 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         } catch (e) {}
       }, 1000);
       setTimeout(() => { try { hgMsgRender(false); } catch (e) {} }, 2000);
+    })();
+  </script>
+
+  <!-- ===== Bổ sung: Messenger hiển thị các DO trong "Danh sách hàng chờ xuất". Chỉ BỌC hàm vẽ thông báo và ĐỌC dữ liệu, KHÔNG đổi logic cũ ===== -->
+  <script>
+    (function () {
+      const seen = new Set();
+      const groups = () => {
+        const m = new Map();
+        pendingExportItems().forEach(it => {
+          const k = String(it.doNo || '').trim();
+          if (!m.has(k)) m.set(k, []);
+          m.get(k).push(it);
+        });
+        return [...m];
+      };
+      const sigOf = ([k, items]) => k + ':' + items.map(it => it.material + '=' + it.qtyPick).join('|');
+
+      const origRender = hgMsgRender;
+      hgMsgRender = function (allowRing = true) {
+        const res = origRender.apply(this, arguments);
+        try {
+          const list = groups();
+          if (!list.length) return res;
+          const wrap = document.querySelector('#hgmWin .hgm-msgs');
+          const badge = document.querySelector('#hgMessenger .hgm-badge');
+          if (!wrap || !badge) return res;
+
+          const fresh = list.filter(g => !seen.has(sigOf(g)));
+          list.forEach(g => seen.add(sigOf(g)));
+          const total = list.reduce((t, g) => t + g[1].length, 0);
+
+          const msgs = [hgmRow('outbound', `<div class="hgm-msg"><i class="fa-solid fa-hourglass-half"></i> Có <b>${list.length}</b> DO trong Danh sách hàng chờ xuất (${total} dòng).</div>`)];
+          list.slice(0, 8).forEach(([k, items]) => {
+            msgs.push(hgmRow('outbound', `<div class="hgm-msg">
+              <span class="code-badge">${escapeHtml(k || '(Chưa có DO)')}</span> chờ xuất ${items.length} dòng: ${items.slice(0, 3).map(it => escapeHtml(it.material) + ' (' + (Number(it.qtyPick) || 0).toLocaleString() + ')').join(', ')}${items.length > 3 ? '…' : ''}<br>
+              <button type="button" class="hgm-link" data-do="${escapeHtml(k)}" onclick="hgMsgClose(); openPendingExport(this.dataset.do)">Xem hàng chờ xuất</button></div>`));
+          });
+          if (list.length > 8) msgs.push(hgmRow('outbound', `<div class="hgm-msg">… và ${list.length - 8} DO khác.</div>`));
+          wrap.insertAdjacentHTML('beforeend', msgs.join(''));
+
+          /* Cộng số DO chờ xuất vào badge chung */
+          badge.textContent = (parseInt(badge.textContent, 10) || 0) + list.length;
+          badge.classList.remove('hgm-ok');
+          const fab = document.getElementById('hgmFab');
+          if (allowRing && fresh.length && fab && !fab.classList.contains('hgm-ring')) {
+            fab.classList.add('hgm-ring');
+            hgMsgBeep();
+          }
+        } catch (e) { console.error(e); }
+        return res;
+      };
+
+      /* Hàng chờ xuất thay đổi (chuyển vào / đưa lại / xóa) => vẽ lại thông báo */
+      let last = null;
+      setInterval(() => {
+        try {
+          const sig = groups().map(sigOf).join(';');
+          if (last !== null && sig !== last) hgMsgRender();
+          last = sig;
+        } catch (e) {}
+      }, 1000);
+      setTimeout(() => { try { hgMsgRender(false); } catch (e) {} }, 2100);
     })();
   </script>
 
