@@ -1089,9 +1089,9 @@
       <div class="order-body">
         <div class="order-head">
           <div class="form-group">
-            <label>Mã đơn xuất (tự động, không trùng)</label>
+            <label>Mã đơn xuất</label>
             <input type="text" id="orderCode" readonly />
-            <label style="margin-top:8px">Số DO (mặc định cho dòng chưa nhập DO)</label>
+            <label style="margin-top:8px">Số DO</label>
             <input type="text" id="orderDO" placeholder="Nhập số DO" autocomplete="off" />
           </div>
           <div class="form-group">
@@ -1108,7 +1108,7 @@
                 <th>Material</th>
                 <th>Material Description(EN)</th>
                 <th>Basic Mat.</th>
-                <th>Location (tự động)</th>
+                <th>Location</th>
                 <th>Remain (sys)</th>
                 <th>Qty (Pick)</th>
                 <th>Hiệu</th>
@@ -1195,11 +1195,11 @@
         <div id="pendingExportBody" style="max-height:55vh;overflow:auto"></div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-outline" style="color:var(--danger)" onclick="clearPendingExport()"><i class="fa-solid fa-trash"></i> Xóa danh sách</button>
-        <button type="button" class="btn btn-outline" onclick="copyPendingExport()"><i class="fa-regular fa-copy"></i> Sao chép</button>
-        <button type="button" class="btn btn-success" onclick="exportPendingExport()"><i class="fa-solid fa-file-excel"></i> Xuất Excel</button>
-        <button type="button" class="btn btn-outline" onclick="restoreAllPendingExport()"><i class="fa-solid fa-rotate-left"></i> Đưa tất cả vào đơn</button>
-        <button type="button" class="btn btn-primary" onclick="closePendingExport()">Đóng</button>
+        <button type="button" class="btn btn-outline" style="color:var(--danger)" onclick="clearPendingExport()" title="Xóa danh sách"><i class="fa-solid fa-trash"></i></button>
+        <button type="button" class="btn btn-outline" onclick="copyPendingExport()" title="Sao chép"><i class="fa-regular fa-copy"></i></button>
+        <button type="button" class="btn btn-success" onclick="exportPendingExport()" title="Xuất Excel"><i class="fa-solid fa-file-excel"></i></button>
+        <button type="button" class="btn btn-outline" onclick="restoreAllPendingExport()" title="Đưa tất cả vào đơn"><i class="fa-solid fa-rotate-left"></i></button>
+        <button type="button" class="btn btn-primary" onclick="closePendingExport()" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
       </div>
     </div>
   </div>
@@ -3983,7 +3983,7 @@
         shortByMat.set(k, cur);
       });
       const tagged = new Set();
-      return `<table class="ord-table">
+      return `<table class="ord-table ord-view-table">
         <thead><tr><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty (Pick)</th><th>Hiệu</th><th class="col-remark">Remark</th><th class="num">Act. Qty</th></tr></thead>
         <tbody>
           ${sortPxkLines(ls).map(l => {
@@ -4191,7 +4191,7 @@
         const ms = optStar ? multiLocSet(ls) : new Set();
         const hasShort = optHi && ls.some(l => shortMap.has(normKey(l.material)));
         const hasStar = optStar && ls.some(l => ms.has(normKey(l.material)));
-        return `<table>
+        return `<table class="main">
     <colgroup>
       <col style="width:13%"><col style="width:19%"><col style="width:19%"><col style="width:8%"><col style="width:8%"><col style="width:11%"><col style="width:22%">
     </colgroup>
@@ -4285,6 +4285,9 @@
   th, td { word-wrap: break-word; overflow-wrap: anywhere; border: 1px solid #94a3b8; padding: 6px 8px; text-align: left; vertical-align: top; }
   th { background: #e2e8f0; font-size: 11.5px; }
   td.num, th.num { text-align: right; }
+  th { text-align: center; }
+  table.main th.num { text-align: center; }
+  table.main tbody td:nth-child(4), table.main tbody td:nth-child(5), table.main tr.tot td.num { text-align: center; }
   tfoot td { font-weight: 700; background: #f1f5f9; }
   tr.tot td { font-weight: 700; background: #f1f5f9; }
   tr { page-break-inside: avoid; }
@@ -4945,9 +4948,8 @@
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:10px">
           <input type="text" id="nsSearch" placeholder="Tìm Material, mô tả, Location..." oninput="renderNegStock()" style="flex:0 1 33%;min-width:180px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px" />
           <span id="nsCount" style="font-size:13px;font-weight:600;white-space:nowrap"></span>
-          <button type="button" class="btn btn-outline btn-sm" onclick="exportNegStock()" title="Xuất Excel danh sách tồn âm"><i class="fa-solid fa-file-excel"></i> Xuất Excel</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="exportNegStock()" title="Xuất Excel danh sách tồn âm" aria-label="Xuất Excel"><i class="fa-solid fa-file-excel"></i></button>
         </div>
-        <div style="font-size:12.5px;color:#64748b;margin-bottom:8px">Remain (sys) = tổng Qty (Sys) tại Material + Location trừ tổng Qty (Pick) đã xuất. Tồn âm không hiển thị trong Inventory và không thể xuất kho.</div>
         <div style="overflow-x:auto">
           <table class="ord-table" style="min-width:820px">
             <thead><tr><th style="width:40px">#</th><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th class="num">Qty ( Sys )</th><th class="num">Đã xuất (Pick)</th><th class="num">Remain (sys)</th><th class="num">Remain (Act)</th></tr></thead>
@@ -9917,5 +9919,238 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     })();
   </script>
 
+  <!-- ===== Bổ sung: checkbox chọn dòng + Chọn tất cả + Xóa đã chọn (Tạo đơn hàng xuất & Danh sách hàng chờ xuất). Chỉ BỌC hàm vẽ bảng, KHÔNG đổi logic cũ ===== -->
+  <style>
+    .ord-table input.ol-chk { width: 17px !important; min-width: 0 !important; height: 17px; padding: 0 !important; margin: 0 2px 0 0; vertical-align: middle; cursor: pointer; accent-color: var(--primary, #2563eb); box-shadow: none !important; }
+    .ol-bulkbar { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 0 8px; vertical-align: middle; }
+    .ol-bulkbar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; user-select: none; }
+    .ol-bulkbar input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; accent-color: var(--primary, #2563eb); }
+    .ol-bulkbar .btn[disabled] { opacity: .45; cursor: not-allowed; }
+    .pe-bulkbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    /* Căn thẳng cột: [☐][icon][☐][icon] — tiêu đề và từng dòng dùng cùng bề rộng ô */
+    .ord-table input.ol-chk-p, .ord-table input.ol-chk-d { margin: 0 !important; flex: 0 0 17px; }
+    #orderModal .ord-table thead th:last-child { padding-left: 6px; padding-right: 6px; text-align: left; }
+    #orderModal .ord-table thead th:last-child .ol-head-sp { display: inline-block; width: 34px; height: 1px; vertical-align: middle; }
+    #orderModal .ord-table thead th:last-child input.ol-chk-d { margin-left: 4px !important; }
+    #orderLinesBody td:last-child { display: table-cell; text-align: left; padding-left: 6px; padding-right: 6px; }
+    #orderLinesBody td:last-child .btn { width: 34px; min-width: 34px; padding-left: 0; padding-right: 0; justify-content: center; vertical-align: middle; }
+    #orderLinesBody td:last-child input.ol-chk-d { margin-left: 4px !important; }
+    .ord-table input.ol-chk-p { accent-color: #d97706; }
+    .ord-table input.ol-chk-d { accent-color: #dc2626; }
+    .ol-bulkbar .ol-chk-p-all { accent-color: #d97706; }
+    .ol-bulkbar .ol-chk-d-all { accent-color: #dc2626; }
+    .ord-table tr.ol-selected td { background: rgba(37, 99, 235, 0.08); }
+    .ol-bulkbar .btn, .pe-bulkbar .btn { min-width: 40px; justify-content: center; gap: 4px; }
+  </style>
+  <script>
+    (function () {
+      const peSel = new Set();    // dòng đang tick trong "Danh sách hàng chờ xuất"
+
+      /* ---------- A. Tạo đơn hàng xuất (2 chức năng độc lập: selP = chờ xuất, selD = xóa) ---------- */
+      const selP = new Set();   // dòng tick cho "Chờ xuất"
+      const selD = new Set();   // dòng tick cho "Xóa"
+      let bar = null, chkPAll = null, chkDAll = null, btnPend = null, btnDel = null, headP = null, headD = null;
+
+      function ensureBar() {
+        if (bar && document.body.contains(bar)) return;
+        const anchor = document.getElementById('btnRemoveNoStock');
+        if (!anchor) return;
+        bar = document.createElement('span');
+        bar.className = 'ol-bulkbar';
+        bar.innerHTML = `
+          <input type="checkbox" class="ol-chk-p-all" title="Chọn / bỏ chọn tất cả để chuyển chờ xuất" />
+          <button type="button" class="btn btn-outline btn-sm" id="olBtnPend" style="color:#d97706;border-color:#d97706" title="Chuyển các dòng đã chọn sang danh sách hàng chờ xuất"><i class="fa-solid fa-hourglass-half"></i><span></span></button>
+          <input type="checkbox" class="ol-chk-d-all" title="Chọn / bỏ chọn tất cả để xóa" />
+          <button type="button" class="btn btn-outline btn-sm" id="olBtnDel" style="color:var(--danger);border-color:var(--danger)" title="Xóa các dòng đã chọn"><i class="fa-solid fa-trash"></i><span></span></button>`;
+        anchor.insertAdjacentElement('afterend', bar);
+        chkPAll = bar.querySelector('.ol-chk-p-all');
+        chkDAll = bar.querySelector('.ol-chk-d-all');
+        btnPend = bar.querySelector('#olBtnPend');
+        btnDel = bar.querySelector('#olBtnDel');
+        chkPAll.addEventListener('change', () => { if (chkPAll.checked) orderLines.forEach(l => selP.add(l)); else selP.clear(); syncRows(); });
+        chkDAll.addEventListener('change', () => { if (chkDAll.checked) orderLines.forEach(l => selD.add(l)); else selD.clear(); syncRows(); });
+        btnDel.addEventListener('click', deleteSelected);
+        btnPend.addEventListener('click', moveSelectedToPending);
+      }
+
+      function setAllState(boxes, n, total) {
+        const all = total > 0 && n === total, part = n > 0 && n < total;
+        boxes.forEach(c => { if (c) { c.checked = all; c.indeterminate = part; } });
+      }
+
+      function syncBar() {
+        ensureBar();
+        if (!bar) return;
+        const total = orderLines.length;
+        btnPend.querySelector('span').textContent = selP.size ? `(${selP.size})` : '';
+        btnDel.querySelector('span').textContent = selD.size ? `(${selD.size})` : '';
+        btnPend.disabled = !selP.size;
+        btnDel.disabled = !selD.size;
+        setAllState([chkPAll, headP], selP.size, total);
+        setAllState([chkDAll, headD], selD.size, total);
+      }
+
+      function syncRows() {
+        document.querySelectorAll('#orderLinesBody tr').forEach((tr, i) => {
+          const l = orderLines[i];
+          const cp = tr.querySelector('input.ol-chk-p'), cd = tr.querySelector('input.ol-chk-d');
+          if (cp) cp.checked = !!(l && selP.has(l));
+          if (cd) cd.checked = !!(l && selD.has(l));
+          tr.classList.toggle('ol-selected', !!(l && (selP.has(l) || selD.has(l))));
+        });
+        syncBar();
+      }
+
+      async function deleteSelected() {
+        const n = selD.size;
+        if (!n) return;
+        if (!confirm(`Xóa ${n} dòng đã chọn khỏi đơn xuất?`)) return;
+        const gone = new Set(selD);
+        orderLines = orderLines.filter(l => !gone.has(l));
+        if (!orderLines.length) orderLines.push(blankOrderLine());
+        selD.clear(); gone.forEach(l => selP.delete(l));
+        renderOrderLines();
+        showToast(`Đã xóa ${n} dòng đã chọn.`, 'success');
+      }
+
+      async function moveSelectedToPending() {
+        const lines = orderLines.filter(l => selP.has(l) && (l.material || l.qtyPick));
+        if (!lines.length) { showToast('Các dòng đã chọn đều trống, không có gì để chuyển sang hàng chờ xuất.', 'info'); return; }
+        if (!state.pendingExport) state.pendingExport = { items: [] };
+        const code = document.getElementById('orderCode').value;
+        lines.forEach(l => state.pendingExport.items.push({
+          doNo: orderDoKeyOf(l), material: String(l.material || '').trim(), description: l.description || '', basicMat: l.basicMat || '',
+          qtyPick: l.qtyPick, brand: l.brand || '', remark: l.remark || '', addedAt: new Date().toISOString(), orderCode: code
+        }));
+        orderLines = orderLines.filter(l => !lines.includes(l));
+        if (!orderLines.length) orderLines.push(blankOrderLine());
+        lines.forEach(l => { selP.delete(l); selD.delete(l); });
+        renderOrderLines();
+        await saveState();
+        updatePendingExportBtn();
+        showToast(`Đã chuyển ${lines.length} dòng sang danh sách hàng chờ xuất.`, 'success');
+      }
+
+      function mkChk(cls, title, onChange) {
+        const c = document.createElement('input');
+        c.type = 'checkbox'; c.className = 'ol-chk ' + cls; c.title = title;
+        c.addEventListener('change', () => onChange(c));
+        return c;
+      }
+
+      const origRenderOrderLines = renderOrderLines;
+      renderOrderLines = function () {
+        const res = origRenderOrderLines.apply(this, arguments);
+        try {
+          for (const l of [...selP]) if (!orderLines.includes(l)) selP.delete(l);
+          for (const l of [...selD]) if (!orderLines.includes(l)) selD.delete(l);
+          const th = document.querySelector('#orderModal .ord-table thead th:last-child');
+          if (th && !th.querySelector('input.ol-chk')) {
+            th.style.width = '124px'; th.style.whiteSpace = 'nowrap';
+            headP = mkChk('ol-chk-p', 'Chọn tất cả để chuyển chờ xuất', c => { if (c.checked) orderLines.forEach(l => selP.add(l)); else selP.clear(); syncRows(); });
+            headD = mkChk('ol-chk-d', 'Chọn tất cả để xóa', c => { if (c.checked) orderLines.forEach(l => selD.add(l)); else selD.clear(); syncRows(); });
+            const sp = document.createElement('span'); sp.className = 'ol-head-sp';
+            th.appendChild(headP);
+            th.appendChild(sp);
+            th.appendChild(headD);
+          }
+          document.querySelectorAll('#orderLinesBody tr').forEach((tr, i) => {
+            const td = tr.lastElementChild;
+            if (!td || !orderLines[i]) return;
+            const cp = mkChk('ol-chk-p', 'Chọn dòng này để chuyển chờ xuất', c => { const l = orderLines[i]; if (c.checked) selP.add(l); else selP.delete(l); syncRows(); });
+            const cd = mkChk('ol-chk-d', 'Chọn dòng này để xóa', c => { const l = orderLines[i]; if (c.checked) selD.add(l); else selD.delete(l); syncRows(); });
+            cp.checked = selP.has(orderLines[i]); cd.checked = selD.has(orderLines[i]);
+            td.style.whiteSpace = 'nowrap';
+            const btnP = td.querySelector('button[onclick^="moveLineToPendingExport("]');
+            const btnD = td.querySelector('button[onclick^="removeOrderLine("]');
+            td.insertBefore(cp, btnP || td.firstChild);   // checkbox chờ xuất đứng trước icon đồng hồ cát
+            td.insertBefore(cd, btnD || null);            // checkbox xóa đứng trước icon thùng rác
+          });
+          syncRows();
+        } catch (e) { console.error(e); }
+        return res;
+      };
+
+      /* ---------- B. Danh sách hàng chờ xuất ---------- */
+      let peBar = null, peAll = null, peDel = null;
+
+      function peVisible() { return pendingExportItems().filter(inPendingExportView); }
+
+      function ensurePeBar() {
+        if (peBar && document.body.contains(peBar)) return;
+        const info = document.getElementById('pendingExportInfo');
+        if (!info) return;
+        peBar = document.createElement('div');
+        peBar.className = 'pe-bulkbar';
+        peBar.innerHTML = `
+          <input type="checkbox" id="peSelAll" title="Chọn / bỏ chọn tất cả" style="width:17px;height:17px;cursor:pointer;accent-color:var(--primary,#2563eb)" />
+          <button type="button" class="btn btn-outline btn-sm" id="peBtnDel" style="color:var(--danger);border-color:var(--danger)" title="Xóa các dòng đã chọn khỏi danh sách chờ"><i class="fa-solid fa-trash"></i><span></span></button>`;
+        info.insertAdjacentElement('afterend', peBar);
+        peAll = peBar.querySelector('#peSelAll');
+        peDel = peBar.querySelector('#peBtnDel');
+        peAll.addEventListener('change', () => {
+          if (peAll.checked) peVisible().forEach(it => peSel.add(it)); else peVisible().forEach(it => peSel.delete(it));
+          document.querySelectorAll('#pendingExportBody input.pe-chk').forEach(c => { c.checked = peAll.checked; });
+          peSync();
+        });
+        peDel.addEventListener('click', async () => {
+          const chosen = peVisible().filter(it => peSel.has(it));
+          if (!chosen.length) return;
+          if (!confirm(`Xóa ${chosen.length} dòng đã chọn khỏi danh sách hàng chờ xuất?`)) return;
+          state.pendingExport.items = pendingExportItems().filter(it => !chosen.includes(it));
+          chosen.forEach(it => peSel.delete(it));
+          if (!state.pendingExport.items.length) delete state.pendingExport;
+          await saveState();
+          updatePendingExportBtn();
+          renderPendingExport();
+          showToast(`Đã xóa ${chosen.length} dòng khỏi danh sách hàng chờ xuất.`, 'success');
+        });
+      }
+
+      function peSync() {
+        ensurePeBar();
+        if (!peBar) return;
+        const vis = peVisible(), n = vis.filter(it => peSel.has(it)).length;
+        peDel.querySelector('span').textContent = n ? `(${n})` : '';
+        peDel.disabled = !n;
+        peDel.style.opacity = n ? '' : '.45';
+        peAll.checked = vis.length > 0 && n === vis.length;
+        peAll.indeterminate = n > 0 && n < vis.length;
+        peBar.style.display = vis.length ? '' : 'none';
+      }
+
+      const origRenderPE = renderPendingExport;
+      renderPendingExport = function () {
+        const res = origRenderPE.apply(this, arguments);
+        try {
+          const all = pendingExportItems();
+          for (const it of [...peSel]) if (!all.includes(it)) peSel.delete(it);
+          document.querySelectorAll('#pendingExportBody tbody tr').forEach(tr => {
+            const delBtn = tr.querySelector('button[onclick^="deletePendingExport("]');
+            const m = delBtn && /deletePendingExport\((\d+)\)/.exec(delBtn.getAttribute('onclick'));
+            const it = m && all[+m[1]];
+            const td = tr.firstElementChild;
+            if (!it || !td) return;
+            const c = document.createElement('input');
+            c.type = 'checkbox'; c.className = 'ol-chk pe-chk'; c.title = 'Chọn dòng này';
+            c.checked = peSel.has(it);
+            c.addEventListener('change', () => { if (c.checked) peSel.add(it); else peSel.delete(it); peSync(); });
+            td.style.whiteSpace = 'nowrap';
+            td.insertBefore(c, td.firstChild);
+          });
+          document.querySelectorAll('#pendingExportBody thead th:first-child').forEach(th => { th.style.width = '62px'; });
+          peSync();
+        } catch (e) { console.error(e); }
+        return res;
+      };
+    })();
+  </script>
+
+  <style>
+    /* Bảng phiếu xuất: tiêu đề canh giữa; cột Location và Qty (Pick) canh giữa */
+    .ord-table.ord-view-table thead th { text-align: center !important; }
+    .ord-table.ord-view-table tbody td:nth-child(4),
+    .ord-table.ord-view-table tbody td:nth-child(5) { text-align: center !important; }
+  </style>
 </body>
 </html>
