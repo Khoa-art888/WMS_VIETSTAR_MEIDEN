@@ -10169,6 +10169,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       <p id="cbInfo"></p>
       <button type="button" class="main" data-cb="pull">Tải dữ liệu từ Drive về máy này</button>
       <button type="button" data-cb="push">Đẩy dữ liệu máy này lên Drive</button>
+      <button type="button" data-cb="auto">Tự động đẩy: Tắt</button>
       <button type="button" data-cb="save">Lưu file backup về máy</button>
       <button type="button" data-cb="open">Khôi phục từ file backup</button>
       <button type="button" data-cb="close">Đóng</button>
@@ -10179,7 +10180,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   (function () {
     /* >>> DÁN LINK WEB APP CỦA GOOGLE APPS SCRIPT VÀO ĐÂY (kết thúc bằng /exec) <<< */
     const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzSbsKolVcNB2RKQIKp0gAyFVBKhXkxM1uWNURl4ILB5AB5NhzGyBrrP1SV7j9S6-JsVg/exec';
-    const MAX_BYTES = 45 * 1024 * 1024;
+    const CHUNK = 8 * 1024 * 1024;   // cỡ mỗi mảnh gửi lên Drive (không giới hạn tổng dung lượng)
     const STAMP = 'wmsCloudStamp';
     /* Đúng tên DB / store / version mà app đang dùng */
     const DBS = {
@@ -10243,28 +10244,66 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const when = s => new Date(s).toLocaleString('vi-VN');
     const stamp = () => { try { return localStorage.getItem(STAMP); } catch (e) { return null; } };
 
-    async function pull(ask) {
-      const b = await cloud('?t=' + Date.now());
-      if (ask && !confirm(`Thay TOÀN BỘ dữ liệu trên máy này bằng bản ngày ${when(b.exportedAt)}?`)) return;
-      await apply(b);
-    }
-    async function push() {
-      if (!CLOUD_URL) throw new Error('Chưa dán link Apps Script vào CLOUD_URL');
-      let old = null;
-      try { old = await meta(); } catch (e) { if (!/Chưa có bản/.test(e.message)) throw e; }
-      if (old && old.exportedAt !== stamp() &&
-          !confirm(`Trên Drive đang có bản ngày ${when(old.exportedAt)} (${old.by || 'không rõ'}) mà máy này chưa tải về.\nVẫn ghi đè?`)) return;
-      const password = prompt('Mật khẩu đẩy dữ liệu lên Drive:');
-      if (!password) return;
-      let backup = await build(true), body = JSON.stringify({ password, backup });
-      if (new Blob([body]).size > MAX_BYTES) {
-        if (!confirm('Dữ liệu quá lớn do file chứng từ đính kèm. Đẩy lên mà KHÔNG kèm chứng từ?')) return;
-        backup = await build(false); body = JSON.stringify({ password, backup });
-        if (new Blob([body]).size > MAX_BYTES) throw new Error('Dữ liệu vẫn vượt 45 MB, chưa đẩy được');
+    const progress = t => { info.textContent = t; };
+    async function retry(job) {
+      for (let i = 1; ; i++) {
+        try { return await job(); }
+        catch (e) { if (i >= 3 || /Sai mật khẩu|PASSWORD/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 2000 * i)); }
       }
-      await cloud('', { method: 'POST', body });
+    }
+    const post = body => cloud('', { method: 'POST', body: JSON.stringify(body) });
+    async function sendText(password, text) {
+      const ids = [];
+      for (let i = 0; i < text.length;) {
+        let end = Math.min(i + CHUNK, text.length);
+        if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;   // không cắt đôi ký tự
+        const data = text.slice(i, end);
+        ids.push((await retry(() => post({ password, action: 'part', data }))).id);
+        i = end;
+      }
+      return ids;
+    }
+    async function readParts(ids) {
+      const out = [];
+      for (const id of ids) out.push((await retry(() => cloud('?part=' + encodeURIComponent(id)))).data);
+      return out.join('');
+    }
+    async function pull(ask) {
+      const m = await cloud('?manifest=1&t=' + Date.now());
+      if (ask && !confirm(`Thay TOÀN BỘ dữ liệu trên máy này bằng bản ngày ${when(m.exportedAt)}?`)) return;
+      progress('Đang tải dữ liệu…');
+      const backup = JSON.parse(await readParts(m.main));
+      for (let i = 0; i < m.files.length; i++) {
+        progress(`Đang tải chứng từ ${i + 1}/${m.files.length}…`);
+        backup.dbs.ProWMS_InboundDocs.blobs.push({ id: m.files[i].id, data: await readParts(m.files[i].parts) });
+      }
+      await apply(backup);
+    }
+    async function push(autoPass) {   // autoPass có giá trị = đẩy tự động, không hỏi gì
+      let old = null;
+      try { old = await cloud('?manifest=1&t=' + Date.now()); } catch (e) { if (!/Chưa có bản/.test(e.message)) throw e; }
+      if (old && old.exportedAt !== stamp()) {
+        if (autoPass) throw new Error('Drive có bản mới hơn từ máy khác, chưa tự ghi đè');
+        if (!confirm(`Trên Drive đang có bản ngày ${when(old.exportedAt)} (${old.by || 'không rõ'}) mà máy này chưa tải về.\nVẫn ghi đè?`)) return;
+      }
+      const password = autoPass || prompt('Mật khẩu đẩy dữ liệu lên Drive:');
+      if (!password) return;
+      const backup = await build(false), docs = await readDB('ProWMS_InboundDocs');
+      backup.dbs.ProWMS_InboundDocs = { meta: docs.meta, blobs: [] };
+      const sent = new Map((old ? old.files : []).map(f => [f.id, f.parts]));   // chứng từ đã có trên Drive thì không gửi lại
+      const files = [];
+      for (let i = 0; i < docs.blobs.length; i++) {
+        const r = docs.blobs[i];
+        progress(`Đang đẩy chứng từ ${i + 1}/${docs.blobs.length}…`);
+        files.push({ id: r.id, parts: sent.get(r.id) || await sendText(password, await toDataUrl(r.blob)) });
+      }
+      progress('Đang đẩy dữ liệu…');
+      const main = await sendText(password, JSON.stringify(backup));
+      await retry(() => post({ password, action: 'commit', manifest: { exportedAt: backup.exportedAt, by: backup.by, main, files } }));
       try { localStorage.setItem(STAMP, backup.exportedAt); } catch (e) {}
+      progress(`Bản trên Drive: ${when(backup.exportedAt)}`);
       showToast('Đã đẩy dữ liệu lên Google Drive!', 'success');
+      return password;
     }
     async function save() {
       const b = await build(true), a = document.createElement('a');
@@ -10275,12 +10314,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
 
     const modal = document.getElementById('cbModal'), info = document.getElementById('cbInfo'), file = document.getElementById('cbFile');
+    let busy = false;
     async function run(job) {
+      if (busy) return alert('Đang đẩy/tải dữ liệu, vui lòng thử lại sau ít phút.');
+      busy = true;
       const btns = modal.querySelectorAll('button');
       btns.forEach(x => x.disabled = true);
       try { await job(); }
       catch (e) { console.error(e); showToast('Lỗi sao lưu: ' + e.message, 'error'); alert('Lỗi: ' + e.message); }
-      finally { btns.forEach(x => x.disabled = false); }
+      finally { busy = false; btns.forEach(x => x.disabled = false); }
     }
     async function show() {
       modal.classList.add('open');
@@ -10292,12 +10334,58 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const a = e.target === modal ? 'close' : (e.target.closest('[data-cb]') || {}).dataset?.cb;
       if (a === 'close') modal.classList.remove('open');
       else if (a === 'open') file.click();
+      else if (a === 'auto') toggleAuto();
       else if (a) run({ pull: () => pull(true), push, save }[a]);
     });
     file.addEventListener('change', () => {
       const f = file.files[0]; file.value = '';
       if (f && confirm(`Thay dữ liệu trên máy này bằng file "${f.name}"?`)) run(async () => apply(JSON.parse(await f.text())));
     });
+
+    /* ---------- Tự động đẩy: kiểm tra mỗi phút, chỉ đẩy khi dữ liệu đổi và đã ngừng sửa ---------- */
+    const AUTO = 'wmsCloudAutoPass', SIG = 'wmsCloudSig';
+    const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const autoBtn = modal.querySelector('[data-cb=auto]');
+    const label = () => autoBtn.textContent = 'Tự động đẩy: ' + (get(AUTO) ? 'Bật' : 'Tắt');
+    label();
+    async function signature() {
+      const d = {};
+      for (const n of Object.keys(DBS)) d[n] = await readDB(n);
+      d.ProWMS_InboundDocs.blobs = d.ProWMS_InboundDocs.blobs.map(b => b.id);
+      const main = d.ProWMS_DB.wms_state[0];
+      const empty = !main || !Object.values(main.data || {}).some(v => Array.isArray(v) && v.length);
+      return empty ? '' : wmsHash(JSON.stringify(d));
+    }
+    function toggleAuto() {
+      if (get(AUTO)) { localStorage.removeItem(AUTO); return label(); }
+      run(async () => {
+        const sig = await signature();
+        if (!sig) throw new Error('Máy này chưa có dữ liệu, không bật tự động đẩy');
+        const password = await push();   // đẩy thử 1 lần để kiểm tra mật khẩu
+        if (!password) return;
+        localStorage.setItem(AUTO, password); localStorage.setItem(SIG, sig); label();
+      });
+    }
+    let lastSeen = '', lastPush = 0, warned = '';
+    async function autoTick() {
+      const password = get(AUTO);
+      if (!password || busy || !getSessionUser() || Date.now() - lastPush < 5 * 60000) return;
+      busy = true;
+      try {
+        const sig = await signature();
+        const stable = sig === lastSeen;
+        lastSeen = sig;
+        if (!sig || !stable || sig === get(SIG)) return;
+        const job = async () => { await push(password); localStorage.setItem(SIG, sig); };
+        await (navigator.locks ? navigator.locks.request('wmsCloudPush', { ifAvailable: true }, l => l && job()) : job());
+        lastPush = Date.now(); warned = '';
+      } catch (e) {
+        if (/Sai mật khẩu/.test(e.message)) { localStorage.removeItem(AUTO); label(); }
+        if (warned !== e.message) showToast('Tự động đẩy lỗi: ' + e.message, 'error');
+        warned = e.message;
+      } finally { busy = false; }
+    }
+    setInterval(autoTick, 60000);
 
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'user-chip'; btn.id = 'cbBtn'; btn.style.cursor = 'pointer';
