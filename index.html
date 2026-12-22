@@ -10152,5 +10152,181 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     .ord-table.ord-view-table tbody td:nth-child(4),
     .ord-table.ord-view-table tbody td:nth-child(5) { text-align: center !important; }
   </style>
+  <!-- ===== [Mới] Sao lưu / tải dữ liệu qua Google Drive (chỉ thêm, KHÔNG sửa logic cũ) ===== -->
+  <style>
+    #cbModal { position: fixed; inset: 0; z-index: 9000; display: none; place-items: center; padding: 16px; background: rgba(15,23,42,.55); }
+    #cbModal.open { display: grid; }
+    #cbModal .cb-box { width: min(420px, 100%); max-height: 90vh; overflow: auto; background: #fff; color: #1e293b; border-radius: 16px; padding: 18px; }
+    #cbModal h3 { margin: 0 0 8px; font-size: 17px; }
+    #cbModal p { margin: 0 0 12px; font-size: 13px; color: #475569; }
+    #cbModal button { display: block; width: 100%; margin-top: 8px; padding: 11px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; font: 600 14px inherit; font-family: inherit; cursor: pointer; }
+    #cbModal button.main { background: #2563eb; border-color: #2563eb; color: #fff; }
+    #cbModal button:disabled { opacity: .5; cursor: wait; }
+  </style>
+  <div id="cbModal" role="dialog" aria-modal="true" aria-label="Sao lưu dữ liệu">
+    <div class="cb-box">
+      <h3>Sao lưu dữ liệu</h3>
+      <p id="cbInfo"></p>
+      <button type="button" class="main" data-cb="pull">Tải dữ liệu từ Drive về máy này</button>
+      <button type="button" data-cb="push">Đẩy dữ liệu máy này lên Drive</button>
+      <button type="button" data-cb="save">Lưu file backup về máy</button>
+      <button type="button" data-cb="open">Khôi phục từ file backup</button>
+      <button type="button" data-cb="close">Đóng</button>
+      <input type="file" id="cbFile" accept=".json,application/json" hidden />
+    </div>
+  </div>
+  <script>
+  (function () {
+    /* >>> DÁN LINK WEB APP CỦA GOOGLE APPS SCRIPT VÀO ĐÂY (kết thúc bằng /exec) <<< */
+    const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzSbsKolVcNB2RKQIKp0gAyFVBKhXkxM1uWNURl4ILB5AB5NhzGyBrrP1SV7j9S6-JsVg/exec';
+    const MAX_BYTES = 45 * 1024 * 1024;
+    const STAMP = 'wmsCloudStamp';
+    /* Đúng tên DB / store / version mà app đang dùng */
+    const DBS = {
+      ProWMS_DB: { wms_state: { keyPath: 'key' } },
+      ProWMS_InvHistory: { logs: { keyPath: 'seq', autoIncrement: true } },
+      ProWMS_InboundDocs: { meta: { keyPath: 'id' }, blobs: { keyPath: 'id' } },
+      ProWMS_Stocktake: { kv: { keyPath: 'k' } }
+    };
+
+    const open = name => new Promise((res, rej) => {
+      const q = indexedDB.open(name, 1);
+      q.onupgradeneeded = () => Object.entries(DBS[name]).forEach(([s, o]) => q.result.createObjectStore(s, o));
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+    const done = tx => new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+    async function readDB(name) {
+      const db = await open(name), stores = Object.keys(DBS[name]), tx = db.transaction(stores);
+      const reqs = stores.map(s => [s, tx.objectStore(s).getAll()]);
+      await done(tx); db.close();
+      return Object.fromEntries(reqs.map(([s, r]) => [s, r.result]));
+    }
+    async function writeDB(name, data) {
+      const db = await open(name), stores = Object.keys(DBS[name]), tx = db.transaction(stores, 'readwrite');
+      const end = done(tx);
+      stores.forEach(s => { const st = tx.objectStore(s); st.clear(); (data[s] || []).forEach(v => st.put(v)); });
+      await end; db.close();
+    }
+
+    const toDataUrl = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+    async function build(withFiles) {
+      const dbs = {};
+      for (const name of Object.keys(DBS)) {
+        if (name === 'ProWMS_InboundDocs' && !withFiles) continue;
+        dbs[name] = await readDB(name);
+      }
+      const docs = dbs.ProWMS_InboundDocs;
+      if (docs) docs.blobs = await Promise.all(docs.blobs.map(async r => ({ id: r.id, data: await toDataUrl(r.blob) })));
+      const user = getSessionUser();
+      return { app: 'NKH_WMS', version: 1, exportedAt: new Date().toISOString(), by: user ? user.name : '', dbs };
+    }
+    async function apply(backup) {
+      const main = backup && backup.app === 'NKH_WMS' && backup.dbs && backup.dbs.ProWMS_DB;
+      if (!main || !(main.wms_state || []).length) throw new Error('File không phải bản sao lưu NKH WMS hợp lệ');
+      const docs = backup.dbs.ProWMS_InboundDocs;
+      if (docs) docs.blobs = await Promise.all(docs.blobs.map(async r => ({ id: r.id, blob: await (await fetch(r.data)).blob() })));
+      for (const name of Object.keys(DBS)) if (backup.dbs[name]) await writeDB(name, backup.dbs[name]);
+      try { localStorage.setItem(STAMP, backup.exportedAt); } catch (e) {}
+      location.reload();
+    }
+
+    async function cloud(query, options) {
+      if (!CLOUD_URL) throw new Error('Chưa dán link Apps Script vào CLOUD_URL');
+      const r = await fetch(CLOUD_URL + query, options);
+      if (!r.ok) throw new Error('Máy chủ Drive trả lỗi ' + r.status);
+      const j = await r.json();
+      if (j.ok === false) throw new Error(j.error);
+      return j;
+    }
+    const meta = () => cloud('?meta=1&t=' + Date.now());
+    const when = s => new Date(s).toLocaleString('vi-VN');
+    const stamp = () => { try { return localStorage.getItem(STAMP); } catch (e) { return null; } };
+
+    async function pull(ask) {
+      const b = await cloud('?t=' + Date.now());
+      if (ask && !confirm(`Thay TOÀN BỘ dữ liệu trên máy này bằng bản ngày ${when(b.exportedAt)}?`)) return;
+      await apply(b);
+    }
+    async function push() {
+      if (!CLOUD_URL) throw new Error('Chưa dán link Apps Script vào CLOUD_URL');
+      let old = null;
+      try { old = await meta(); } catch (e) { if (!/Chưa có bản/.test(e.message)) throw e; }
+      if (old && old.exportedAt !== stamp() &&
+          !confirm(`Trên Drive đang có bản ngày ${when(old.exportedAt)} (${old.by || 'không rõ'}) mà máy này chưa tải về.\nVẫn ghi đè?`)) return;
+      const password = prompt('Mật khẩu đẩy dữ liệu lên Drive:');
+      if (!password) return;
+      let backup = await build(true), body = JSON.stringify({ password, backup });
+      if (new Blob([body]).size > MAX_BYTES) {
+        if (!confirm('Dữ liệu quá lớn do file chứng từ đính kèm. Đẩy lên mà KHÔNG kèm chứng từ?')) return;
+        backup = await build(false); body = JSON.stringify({ password, backup });
+        if (new Blob([body]).size > MAX_BYTES) throw new Error('Dữ liệu vẫn vượt 45 MB, chưa đẩy được');
+      }
+      await cloud('', { method: 'POST', body });
+      try { localStorage.setItem(STAMP, backup.exportedAt); } catch (e) {}
+      showToast('Đã đẩy dữ liệu lên Google Drive!', 'success');
+    }
+    async function save() {
+      const b = await build(true), a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(b)], { type: 'application/json' }));
+      a.download = `NKH_WMS_backup_${b.exportedAt.slice(0, 19).replace(/[:T]/g, '-')}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    const modal = document.getElementById('cbModal'), info = document.getElementById('cbInfo'), file = document.getElementById('cbFile');
+    async function run(job) {
+      const btns = modal.querySelectorAll('button');
+      btns.forEach(x => x.disabled = true);
+      try { await job(); }
+      catch (e) { console.error(e); showToast('Lỗi sao lưu: ' + e.message, 'error'); alert('Lỗi: ' + e.message); }
+      finally { btns.forEach(x => x.disabled = false); }
+    }
+    async function show() {
+      modal.classList.add('open');
+      info.textContent = 'Đang kiểm tra Drive…';
+      try { const m = await meta(); info.textContent = `Bản trên Drive: ${when(m.exportedAt)}${m.by ? ' – ' + m.by : ''}`; }
+      catch (e) { info.textContent = e.message; }
+    }
+    modal.addEventListener('click', e => {
+      const a = e.target === modal ? 'close' : (e.target.closest('[data-cb]') || {}).dataset?.cb;
+      if (a === 'close') modal.classList.remove('open');
+      else if (a === 'open') file.click();
+      else if (a) run({ pull: () => pull(true), push, save }[a]);
+    });
+    file.addEventListener('change', () => {
+      const f = file.files[0]; file.value = '';
+      if (f && confirm(`Thay dữ liệu trên máy này bằng file "${f.name}"?`)) run(async () => apply(JSON.parse(await f.text())));
+    });
+
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'user-chip'; btn.id = 'cbBtn'; btn.style.cursor = 'pointer';
+    btn.innerHTML = '<span class="tb-ico"><i class="fa-solid fa-cloud"></i></span><span class="tb-lbl">Sao lưu Drive</span>';
+    btn.onclick = show;
+    document.getElementById('logoutBtn').before(btn);
+
+    /* Người mở link lần đầu (máy chưa có dữ liệu): tự tải về sau khi đăng nhập. Máy đã có dữ liệu thì không tự ghi đè. */
+    let tried = false;
+    async function autoLoad() {
+      if (tried || !CLOUD_URL || !getSessionUser()) return;
+      tried = true;
+      try {
+        const all = await Promise.all(Object.keys(DBS).map(readDB));
+        const main = all[0].wms_state[0];
+        const hasMain = main && Object.values(main.data || {}).some(v => Array.isArray(v) && v.length);
+        const hasOther = all.slice(1).some(d => Object.values(d).some(v => v.length));
+        if (hasMain || hasOther) {
+          const m = await meta();
+          if (m.exportedAt !== stamp()) showToast('Drive có bản dữ liệu khác. Mở menu "Sao lưu Drive" để tải về.', 'info');
+          return;
+        }
+        showToast('Đang tải dữ liệu từ Drive…', 'info');
+        await pull(false);
+      } catch (e) { console.warn('Tự tải từ Drive:', e.message); }
+    }
+    new MutationObserver(autoLoad).observe(document.getElementById('loginOverlay'), { attributes: true, attributeFilter: ['class'] });
+    autoLoad();
+  })();
+  </script>
 </body>
 </html>
