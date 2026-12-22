@@ -10154,25 +10154,45 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   </style>
   <!-- ===== [Mới] Sao lưu / tải dữ liệu qua Google Drive (chỉ thêm, KHÔNG sửa logic cũ) ===== -->
   <style>
-    #cbModal { position: fixed; inset: 0; z-index: 9000; display: none; place-items: center; padding: 16px; background: rgba(15,23,42,.55); }
+    #cbModal { position: fixed; inset: 0; z-index: 9000; display: none; place-items: center; padding: 16px; background: rgba(15,23,42,.45); backdrop-filter: blur(6px); }
     #cbModal.open { display: grid; }
-    #cbModal .cb-box { width: min(420px, 100%); max-height: 90vh; overflow: auto; background: #fff; color: #1e293b; border-radius: 16px; padding: 18px; }
-    #cbModal h3 { margin: 0 0 8px; font-size: 17px; }
-    #cbModal p { margin: 0 0 12px; font-size: 13px; color: #475569; }
-    #cbModal button { display: block; width: 100%; margin-top: 8px; padding: 11px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; font: 600 14px inherit; font-family: inherit; cursor: pointer; }
-    #cbModal button.main { background: #2563eb; border-color: #2563eb; color: #fff; }
+    #cbModal .cb-box { width: min(400px, 100%); max-height: 92vh; overflow: auto; background: #fff; color: #0f172a; border-radius: 22px; box-shadow: 0 30px 70px -20px rgba(15,23,42,.5); }
+    #cbModal .cb-head { display: flex; align-items: center; gap: 12px; padding: 18px 18px 16px; background: linear-gradient(135deg,#1d4ed8,#4f46e5); color: #fff; }
+    #cbModal .cb-logo { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 14px; background: rgba(255,255,255,.18); font-size: 19px; }
+    #cbModal h3 { margin: 0; font-size: 17px; color: #fff; }
+    #cbModal #cbInfo { margin: 3px 0 0; font-size: 12.5px; color: #e0e7ff; }
+    #cbModal .cb-body { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px; }
+    #cbModal button { font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; border: 1px solid #e2e8f0; background: #f8fafc; color: #1e293b; border-radius: 14px; padding: 12px; transition: background .15s, border-color .15s; }
+    #cbModal button:hover { background: #eef2ff; border-color: #a5b4fc; }
+    #cbModal button:focus-visible { outline: 3px solid #818cf8; outline-offset: 2px; }
     #cbModal button:disabled { opacity: .5; cursor: wait; }
+    #cbModal .cb-wide { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 9px; }
+    #cbModal .cb-main { background: #2563eb; border-color: #2563eb; color: #fff; }
+    #cbModal .cb-main:hover { background: #1d4ed8; }
+    #cbModal .cb-switch { justify-content: space-between; text-align: left; padding: 12px 14px; }
+    #cbModal .cb-switch small { display: block; font-weight: 400; font-size: 12px; color: #64748b; margin-top: 2px; }
+    #cbModal .cb-knob { width: 42px; height: 24px; flex: none; border-radius: 99px; background: #cbd5e1; position: relative; transition: background .2s; }
+    #cbModal .cb-knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .2s; }
+    #cbModal [aria-checked="true"] .cb-knob { background: #16a34a; }
+    #cbModal [aria-checked="true"] .cb-knob::after { transform: translateX(18px); }
+    #cbModal .cb-tile i { display: block; font-size: 18px; color: #4f46e5; margin-bottom: 6px; }
+    #cbModal .cb-x { margin-left: auto; align-self: flex-start; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; background: rgba(255,255,255,.16); color: #fff; }
+    #cbModal .cb-x:hover { background: rgba(255,255,255,.3); }
   </style>
   <div id="cbModal" role="dialog" aria-modal="true" aria-label="Sao lưu dữ liệu">
     <div class="cb-box">
-      <h3>Sao lưu dữ liệu</h3>
-      <p id="cbInfo"></p>
-      <button type="button" class="main" data-cb="pull">Tải dữ liệu từ Drive về máy này</button>
-      <button type="button" data-cb="push">Đẩy dữ liệu máy này lên Drive</button>
-      <button type="button" data-cb="auto">Tự động đẩy: Tắt</button>
-      <button type="button" data-cb="save">Lưu file backup về máy</button>
-      <button type="button" data-cb="open">Khôi phục từ file backup</button>
-      <button type="button" data-cb="close">Đóng</button>
+      <div class="cb-head">
+        <span class="cb-logo"><i class="fa-solid fa-cloud"></i></span>
+        <div><h3>Sao lưu dữ liệu</h3><p id="cbInfo"></p></div>
+        <button type="button" class="cb-x" data-cb="close" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="cb-body">
+        <button type="button" class="cb-wide cb-main" data-cb="push"><i class="fa-solid fa-cloud-arrow-up"></i> Đẩy lên Drive</button>
+        <button type="button" class="cb-wide" data-cb="pull"><i class="fa-solid fa-cloud-arrow-down"></i> Tải từ Drive về máy này</button>
+        <button type="button" class="cb-wide cb-switch" data-cb="auto" role="switch" aria-checked="false"><span>Tự động đẩy<small>Đẩy lên sau khi dữ liệu thay đổi</small></span><span class="cb-knob"></span></button>
+        <button type="button" class="cb-tile" data-cb="save"><i class="fa-solid fa-download"></i>Lưu file backup</button>
+        <button type="button" class="cb-tile" data-cb="open"><i class="fa-solid fa-folder-open"></i>Khôi phục từ file</button>
+      </div>
       <input type="file" id="cbFile" accept=".json,application/json" hidden />
     </div>
   </div>
@@ -10228,7 +10248,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const docs = backup.dbs.ProWMS_InboundDocs;
       if (docs) docs.blobs = await Promise.all(docs.blobs.map(async r => ({ id: r.id, blob: await (await fetch(r.data)).blob() })));
       for (const name of Object.keys(DBS)) if (backup.dbs[name]) await writeDB(name, backup.dbs[name]);
-      try { localStorage.setItem(STAMP, backup.exportedAt); } catch (e) {}
+      try { localStorage.setItem(STAMP, backup.exportedAt); localStorage.removeItem(SIG); sessionStorage.setItem('cbTab', currentTab); } catch (e) {}
       location.reload();
     }
 
@@ -10288,6 +10308,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }
       const password = autoPass || prompt('Mật khẩu đẩy dữ liệu lên Drive:');
       if (!password) return;
+      const syncedSig = await signature();
       const backup = await build(false), docs = await readDB('ProWMS_InboundDocs');
       backup.dbs.ProWMS_InboundDocs = { meta: docs.meta, blobs: [] };
       const sent = new Map((old ? old.files : []).map(f => [f.id, f.parts]));   // chứng từ đã có trên Drive thì không gửi lại
@@ -10300,9 +10321,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       progress('Đang đẩy dữ liệu…');
       const main = await sendText(password, JSON.stringify(backup));
       await retry(() => post({ password, action: 'commit', manifest: { exportedAt: backup.exportedAt, by: backup.by, main, files } }));
-      try { localStorage.setItem(STAMP, backup.exportedAt); } catch (e) {}
+      try { localStorage.setItem(STAMP, backup.exportedAt); localStorage.setItem(SIG, syncedSig); } catch (e) {}
       progress(`Bản trên Drive: ${when(backup.exportedAt)}`);
-      showToast('Đã đẩy dữ liệu lên Google Drive!', 'success');
       return password;
     }
     async function save() {
@@ -10346,7 +10366,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const AUTO = 'wmsCloudAutoPass', SIG = 'wmsCloudSig';
     const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const autoBtn = modal.querySelector('[data-cb=auto]');
-    const label = () => autoBtn.textContent = 'Tự động đẩy: ' + (get(AUTO) ? 'Bật' : 'Tắt');
+    const label = () => autoBtn.setAttribute('aria-checked', get(AUTO) ? 'true' : 'false');
     label();
     async function signature() {
       const d = {};
@@ -10386,6 +10406,39 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } finally { busy = false; }
     }
     setInterval(autoTick, 60000);
+
+    /* ---------- Tự động tải về khi Drive có bản mới ---------- */
+    async function baseline() {   // ghi nhận dữ liệu ngay sau khi tải về, để biết máy này có sửa gì không
+      if (busy || !stamp() || get(SIG)) return;
+      const sig = await signature();
+      if (sig) localStorage.setItem(SIG, sig);
+    }
+    const editing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) ||
+      !!document.querySelector('.modal-backdrop.open, [id$="Modal"].open');
+    let told = '';
+    async function autoPull() {
+      if (!CLOUD_URL || busy || document.hidden || !getSessionUser() || !stamp() || editing()) return;
+      busy = true;
+      try {
+        const m = await meta();
+        if (m.exportedAt === stamp()) return;
+        const base = get(SIG);
+        if (base && base !== await signature()) {   // máy này có dữ liệu chưa đẩy: không tự ghi đè
+          if (told !== m.exportedAt) showToast('Drive có bản mới nhưng máy này có thay đổi chưa đẩy, nên chưa tự tải về.', 'info');
+          told = m.exportedAt;
+          return;
+        }
+        if (!editing()) await pull(false);
+      } catch (e) { console.warn('Tự tải từ Drive:', e.message); }
+      finally { busy = false; }
+    }
+    setTimeout(async () => { await baseline().catch(() => {}); autoPull(); }, 4000);
+    setInterval(autoPull, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) autoPull(); });
+    window.addEventListener('load', () => {   // giữ nguyên tab đang xem sau khi tự tải
+      const tab = sessionStorage.getItem('cbTab');
+      if (tab) { sessionStorage.removeItem('cbTab'); setTimeout(() => switchTab(tab), 600); }
+    });
 
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'user-chip'; btn.id = 'cbBtn'; btn.style.cursor = 'pointer';
