@@ -5441,12 +5441,14 @@
     const AM_MAX_ROWS = 200;
     /* [Mới] Mã trong Master Data không còn / chưa từng có tồn kho (chỉ đọc dữ liệu) */
     function amNoStockList() {
+      const want = new Set([...(state.alertPick || []), ...Object.keys(state.alertOrders || {})]);
+      if (!want.size) return [];
       const stocked = new Set(getStockMaterials().map(x => normKey(x.material)));
       const inInv = new Set((state.inventory || []).map(x => normKey(x.material)));
       const seen = new Set(), out = [];
       (state.master || []).forEach(m => {
         const k = normKey(m.material);
-        if (!k || seen.has(k) || stocked.has(k)) return;
+        if (!want.has(k) || seen.has(k) || stocked.has(k)) return;
         seen.add(k);
         out.push({ material: String(m.material).trim(), description: m.description || '', basicMat: m.basicMat || '', status: inInv.has(k) ? 'Đã hết tồn' : 'Chưa có trong tồn kho' });
       });
@@ -5475,6 +5477,88 @@
     function amOrderChip(m) {
       const o = amOrderOf(m);
       return o ? `<span class="am-ordered" title="Đã báo đặt lúc ${escapeHtml(fmtDateTime(o.at))} – chờ nhận hàng"><i class="fa-solid fa-cart-shopping"></i> Đã đặt</span>` : '';
+    }
+    /* ===== [Mới] Đặt VT không có tồn: gõ mã rồi tự thêm từ Master data (lưu ở state.alertPick) ===== */
+    let amPickIndex = [];
+    function amPickBuildIndex() {
+      const seen = new Set();
+      amPickIndex = [];
+      (state.master || []).forEach(m => {
+        const k = normKey(m.material);
+        if (!k || seen.has(k)) return;
+        seen.add(k);
+        amPickIndex.push({ k, material: String(m.material).trim(), description: String(m.description || ''), text: normKey(m.description) });
+      });
+    }
+    function amPickMatches(v) {
+      const q = normKey(v), head = [], rest = [];
+      if (!q) return head;
+      for (const e of amPickIndex) {
+        if (e.k.startsWith(q)) head.push(e);
+        else if (rest.length < 8 && (e.k.includes(q) || e.text.includes(q))) rest.push(e);
+        if (head.length >= 8) break;
+      }
+      return head.concat(rest).slice(0, 8);
+    }
+    function amPickSuggest(v) {
+      const box = document.getElementById('amPickSug'); if (!box) return;
+      const list = amPickMatches(v);
+      box.innerHTML = list.map(e => `<button type="button" data-k="${escapeHtml(e.k)}" onclick="amPickAdd([this.dataset.k])" style="display:flex;gap:12px;width:100%;padding:8px 12px;border:0;border-bottom:1px solid #f1f5f9;background:#fff;text-align:left;font:inherit;font-size:13px;cursor:pointer"><b style="flex:none">${escapeHtml(e.material)}</b><span style="color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(e.description)}</span></button>`).join('')
+        || (v.trim() ? '<div style="padding:8px 12px;font-size:12.5px;color:#dc2626">Không có mã này trong Master data.</div>' : '');
+      box.style.display = box.innerHTML ? 'block' : 'none';
+    }
+    function amPickInput(v) {
+      const list = amPickMatches(v);
+      /* Gõ đủ đúng 1 mã (không còn mã nào dài hơn bắt đầu giống vậy) => tự thêm */
+      if (list.length && list[0].k === normKey(v) && !list.slice(1).some(e => e.k.startsWith(normKey(v)))) amPickAdd([list[0].k]);
+      else amPickSuggest(v);
+    }
+    function amPickEnter(v) {
+      const list = amPickMatches(v), exact = list.find(e => e.k === normKey(v));
+      if (exact || list.length === 1) amPickAdd([(exact || list[0]).k]);
+      else { amPickSuggest(v); if (list.length) showToast('Có nhiều mã khớp, hãy bấm chọn 1 mã trong gợi ý.', 'info'); }
+    }
+    /* Dán nhiều mã cùng lúc (copy từ Excel) */
+    function amPickPaste(ev) {
+      const parts = ((ev.clipboardData || window.clipboardData).getData('text') || '').split(/[\s,;]+/).map(normKey).filter(Boolean);
+      if (parts.length < 2) return;
+      const known = new Set(amPickIndex.map(e => e.k));
+      if (!parts.some(k => known.has(k))) return; // không phải danh sách mã (vd. dán mô tả)
+      ev.preventDefault();
+      amPickAdd(parts);
+    }
+    async function amPickAdd(keys) {
+      const byKey = new Map(amPickIndex.map(e => [e.k, e]));
+      const stocked = new Set(getStockMaterials().map(x => normKey(x.material)));
+      const have = new Set(amNoStockList().map(r => normKey(r.material)));
+      const added = [], inStock = [], missing = [], dup = [];
+      [...new Set(keys)].forEach(k => {
+        const e = byKey.get(k);
+        if (!e) missing.push(k);
+        else if (stocked.has(k)) inStock.push(e.material);
+        else if (have.has(k)) dup.push(e.material);
+        else added.push(e);
+      });
+      const short = a => a.slice(0, 3).join(', ') + (a.length > 3 ? ` và ${a.length - 3} mã khác` : '');
+      if (added.length) state.alertPick = [...new Set([...added.map(e => e.k), ...(state.alertPick || [])])];
+      const input = document.getElementById('amPickInput');
+      if (input) input.value = '';
+      amPickSuggest('');
+      if (inStock.length) showToast(`Mã đang còn tồn kho nên không thêm: ${short(inStock)}`, 'warning');
+      if (missing.length) showToast(`Không có trong Master data: ${short(missing)}`, 'error');
+      if (dup.length) showToast(`Đã có trong danh sách: ${short(dup)}`, 'info');
+      if (!added.length) return;
+      amModalFilter = 'all';
+      await saveState();
+      amAfterChange();
+      document.getElementById('amPickInput')?.focus();
+      showToast(`Đã thêm ${short(added.map(e => e.material))}`, 'success');
+    }
+    async function amPickRemove(m) {
+      const k = normKey(m);
+      state.alertPick = (state.alertPick || []).filter(x => x !== k);
+      await saveState();
+      amAfterChange();
     }
     function amCloseGroup() { const m = document.getElementById('amModal'); if (m) m.remove(); amModalKey = null; }
     function amAfterChange() { amRenderModal(true); if (currentTab === 'alert') renderTableOnly(); }
@@ -5513,6 +5597,7 @@
           orderedAt: o.at, receivedAt: nowIso, leadMs: Math.max(0, nowMs - new Date(o.at).getTime())
         });
         delete state.alertOrders[k]; n++;
+        if (state.alertPick) state.alertPick = state.alertPick.filter(x => x !== k);
       });
       if (!n) return 0;
       await saveState();
@@ -5567,6 +5652,7 @@
     function amRenderModal(keepScroll) {
       const m = document.getElementById('amModal'); if (!m || !amModalKey) return;
       const key = amModalKey, meta = amMeta[key];
+      if (key === 'nostock' && window.amGroups) window.amGroups.nostock = amNoStockList();
       const all = (window.amGroups || {})[key] || [];
       const list = amVisible();
       const old = m.querySelector('.am-modal-body');
@@ -5608,11 +5694,11 @@
           : `<td><span class="am-pill am-pill-gray">Chưa đặt</span></td>`; };
         const actCell = r => { const o = !!amOrderOf(r.material), e = escapeHtml(r.material); return o
           ? `<td style="white-space:nowrap"><button class="am-act am-act-recv" data-m="${e}" onclick="amReceiveOne(this.dataset.m)" title="Hàng đã về – hoàn tất"><i class="fa-solid fa-circle-check"></i> Đã nhận</button> <button class="am-act am-act-undo" data-m="${e}" onclick="amToggleOrder(this.dataset.m)" title="Bỏ trạng thái đã đặt"><i class="fa-solid fa-rotate-left"></i> Hủy</button></td>`
-          : `<td><button class="am-act" data-m="${e}" onclick="amToggleOrder(this.dataset.m)" title="Báo đã đặt vật tư"><i class="fa-solid fa-cart-shopping"></i> Đã đặt</button></td>`; };
+          : `<td><button class="am-act" data-m="${e}" onclick="amToggleOrder(this.dataset.m)" title="Báo đã đặt vật tư"><i class="fa-solid fa-cart-shopping"></i> Đã đặt</button>${key === 'nostock' ? ` <button class="am-act am-act-undo" data-m="${e}" onclick="amPickRemove(this.dataset.m)" title="Bỏ khỏi danh sách"><i class="fa-solid fa-xmark"></i> Bỏ</button>` : ''}</td>`; };
         const seg = (f, t) => `<button class="am-seg ${amModalFilter === f ? 'on' : ''}" onclick="amSetFilter('${f}')">${t}</button>`;
         m.querySelector('.am-modal').innerHTML = headBar(`${all.length} vật tư · ${oc} đã đặt (chờ nhận hàng)`) + `
           <div class="am-modal-tools">
-            ${key === 'nostock' ? `<input type="search" value="${escapeHtml(amSearch)}" placeholder="Tìm Material / Mô tả rồi nhấn Enter" onchange="amSearch=this.value;amRenderModal(false)" style="flex:1 1 100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;font-size:13px" />` : ''}
+            ${key === 'nostock' ? `<div style="flex:1 1 100%;position:relative"><input type="text" id="amPickInput" autocomplete="off" placeholder="Gõ mã Material (hoặc mô tả) để thêm từ Master data..." oninput="amPickInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();amPickEnter(this.value)}" onpaste="amPickPaste(event)" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;font-size:13px" /><div id="amPickSug" style="display:none;position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:5;max-height:260px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.18)"></div></div>` : ''}
             <div class="am-segs">${seg('all', 'Tất cả (' + all.length + ')')}${seg('pending', 'Chưa đặt (' + (all.length - oc) + ')')}${seg('ordered', 'Đã đặt (' + oc + ')')}</div>
             <div class="am-bulk">
               <button class="am-act" onclick="amBulkOrder(true)"><i class="fa-solid fa-cart-shopping"></i> Đã đặt tất cả</button>
@@ -5622,7 +5708,7 @@
           </div>
           <div class="am-modal-body">${list.length
             ? `<table class="am-out-table"><thead><tr><th style="width:44px">#</th>${head}</tr></thead><tbody>${(key === 'nostock' ? list.slice(0, AM_MAX_ROWS) : list).map((r, i) => `<tr class="${amOrderOf(r.material) ? 'am-done' : ''}"><td class="am-idx">${i + 1}</td>${rowFn(r)}${stCell(r)}${actCell(r)}</tr>`).join('')}</tbody></table>${key === 'nostock' && list.length > AM_MAX_ROWS ? `<div class="am-out-empty" style="color:#64748b">Đang hiện ${AM_MAX_ROWS}/${list.length.toLocaleString()} mã. Dùng ô tìm kiếm để lọc; Excel và "tất cả" áp dụng cho toàn bộ danh sách đã lọc.</div>` : ''}`
-            : '<div class="am-out-empty">Không có vật tư nào trong mục này.</div>'}</div>`;
+            : `<div class="am-out-empty">${key === 'nostock' && !all.length ? 'Chưa có vật tư nào. Gõ mã Material ở ô phía trên để thêm.' : 'Không có vật tư nào trong mục này.'}</div>`}</div>`;
       }
       const nb = m.querySelector('.am-modal-body'); if (nb) nb.scrollTop = sc;
     }
@@ -5636,7 +5722,9 @@
       m.onclick = e => { if (e.target === m) amCloseGroup(); };
       m.innerHTML = '<div class="am-modal" role="dialog" aria-modal="true"></div>';
       document.body.appendChild(m);
+      if (key === 'nostock') amPickBuildIndex();
       amRenderModal(false);
+      document.getElementById('amPickInput')?.focus();
     }
     document.addEventListener('keydown', e => { if (e.key === 'Escape') amCloseGroup(); });
 
@@ -9759,6 +9847,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     .am-out-table tr.am-done td { background: rgba(34,197,94,.06); }
     .am-k-done { --c: #0d9488; --cs: rgba(13,148,136,.35); }
     .am-k-nostock { --c: #db2777; --cs: rgba(219,39,119,.35); }
+    .am-modal:has(#amPickInput) { min-height: min(520px, 90vh); }
     .am-act-recv { border-color: #99f6e4; background: #f0fdfa; color: #0f766e; }
     .am-act-recv:hover { background: #ccfbf1; }
     @media (max-width: 640px) { .am-head { padding: 12px; } .am-kpi b { font-size: 22px; } .am-out { margin: 12px; } }
@@ -10740,7 +10829,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   <script>
   (function () {
     /* >>> DÁN LINK WEB APP CỦA GOOGLE APPS SCRIPT VÀO ĐÂY (kết thúc bằng /exec) <<< */
-    const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzSbsKolVcNB2RKQIKp0gAyFVBKhXkxM1uWNURl4ILB5AB5NhzGyBrrP1SV7j9S6-JsVg/exec';
+  const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzSbsKolVcNB2RKQIKp0gAyFVBKhXkxM1uWNURl4ILB5AB5NhzGyBrrP1SV7j9S6-JsVg/exec';
     const CHUNK = 8 * 1024 * 1024;   // cỡ mỗi mảnh gửi lên Drive (không giới hạn tổng dung lượng)
     const STAMP = 'wmsCloudStamp';
     /* Đúng tên DB / store / version mà app đang dùng */
