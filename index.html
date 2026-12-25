@@ -3647,6 +3647,7 @@
         showToast(`Đang import ${rows.length} dòng...`, 'info');
 
         let added = 0, unmatched = 0, pos = 0;
+        let lastDoImp = ''; // ô Số DO để trống thì lấy theo DO của dòng phía trên
         const CHUNK = 40; // xử lý từng lô, nhường luồng cho trình duyệt giữa các lô để không bị đơ
 
         const finish = (err) => {
@@ -3672,11 +3673,13 @@
             for (; pos < end; pos++) {
               const r = rows[pos];
               const material = String(pickCol(r, ['Material', 'Mat'])).trim();
+              const doCell = String(pickCol(r, ['Số DO', 'So DO', 'DO', 'DO No', 'DO Number', 'Số_DO'])).trim();
+              if (doCell) lastDoImp = doCell;
               if (!material) continue;
               const qtyPick = pickCol(r, ['Qty (Pick)', 'Qty(Pick)', 'QtyPick', 'Qty_Pick']);
               const remark = String(pickCol(r, ['Remark', 'Note'])).trim();
               const brand = String(pickCol(r, ['Hiệu', 'Hieu', 'Brand', 'Hãng'])).trim();
-              const doNoImp = String(pickCol(r, ['Số DO', 'So DO', 'DO', 'DO No', 'DO Number', 'Số_DO'])).trim();
+              const doNoImp = lastDoImp;
               const l = blankOrderLine();
               orderLines.push(l);
               const idx = orderLines.length - 1;
@@ -11743,5 +11746,499 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     div:has(> #outboundControls) .btn { border-radius: 10px !important; }
     div:has(> #outboundControls) .dm-bubble, div:has(> #outboundControls) .pd-badge, div:has(> #outboundControls) .dup-badge, div:has(> #outboundControls) #negStockCount, div:has(> #outboundControls) button[data-bubble]::after { top: -7px !important; right: -6px !important; min-width: 16px !important; height: 16px !important; padding: 0 4px !important; font-size: 9px !important; line-height: 14px !important; box-sizing: border-box; }
   </style>
+  <!-- ===== Bổ sung: Tăng tốc gõ mã Material trong "Tạo đơn hàng xuất". Chỉ BỌC hàm cũ (nhớ tạm kết quả tính) + rút gọn danh sách gợi ý, KHÔNG đổi logic cũ ===== -->
+  <script>
+    (function () {
+      const LIMIT = 50;            // số gợi ý hiển thị tối đa
+      let cache = null, sig = [], depth = 0;
+
+      function resetCache() { cache = null; }
+      function getCache() {
+        const now = [state, state.inventory, state.inventory.length, state.outbound, state.outbound.length, state.master, state.master.length];
+        if (!cache || now.some((v, i) => v !== sig[i])) { sig = now; cache = { loc: new Map() }; }
+        return cache;
+      }
+
+      /* Chỉ dùng bộ nhớ tạm khi đang chạy trong form đơn xuất; nơi khác gọi hàm gốc như cũ */
+      const oFindMaster = findMaster, oMats = getStockMaterials, oLocs = getStockLocations, oNeg = getNegativeStock, oSave = saveState;
+
+      findMaster = function (material) {
+        if (!depth) return oFindMaster(material);
+        const c = getCache();
+        if (!c.master) {
+          c.master = new Map();
+          state.master.forEach(m => { const k = String(m.material).trim().toUpperCase(); if (!c.master.has(k)) c.master.set(k, m); });
+        }
+        return c.master.get(String(material || '').trim().toUpperCase()) || null;
+      };
+      getStockMaterials = function () {
+        if (!depth) return oMats();
+        const c = getCache();
+        return c.mats || (c.mats = oMats());
+      };
+      getStockLocations = function (material, used) {
+        if (!depth || (used && Object.keys(used).length)) return oLocs(material, used);
+        const c = getCache(), k = normKey(material);
+        if (!c.loc.has(k)) c.loc.set(k, oLocs(material));
+        return c.loc.get(k).map(e => ({ ...e }));
+      };
+      getNegativeStock = function (material) {
+        if (!depth) return oNeg(material);
+        const m = String(material || '').trim().toUpperCase();
+        if (!m) return [];
+        const c = getCache();
+        if (!c.neg) {
+          c.neg = new Map();
+          getAllNegativeStock().forEach(x => { const k = x.material.toUpperCase(); if (!c.neg.has(k)) c.neg.set(k, []); c.neg.get(k).push(x); });
+        }
+        return (c.neg.get(m) || []).slice();
+      };
+      saveState = function () { resetCache(); return oSave.apply(this, arguments); };
+
+      function scoped(fn) {
+        return function () {
+          depth++;
+          try { return fn.apply(this, arguments); } finally { depth--; }
+        };
+      }
+      onOrderLineInput = scoped(onOrderLineInput);
+      renderOrderLines = scoped(renderOrderLines);
+
+      /* Danh sách gợi ý: chỉ đưa vào trình duyệt tối đa LIMIT mã khớp với chữ đang gõ */
+      let all = [];
+      function filterList(e) {
+        const inp = e.target;
+        if (!inp || !inp.getAttribute || inp.getAttribute('list') !== 'orderMaterialList') return;
+        const dl = document.getElementById('orderMaterialList');
+        if (!dl.dataset.filtered) {   // danh sách đầy đủ vừa được tạo lại khi mở form
+          all = Array.from(dl.options, o => ({ o, text: (o.value + '\n' + o.textContent).toLowerCase() }));
+          resetCache();
+        }
+        const q = inp.value.trim().toLowerCase();
+        const hit = [];
+        for (let i = 0; i < all.length && hit.length < LIMIT; i++) if (all[i].text.includes(q)) hit.push(all[i].o);
+        dl.replaceChildren(...hit);
+        dl.dataset.filtered = '1';
+      }
+      document.addEventListener('focusin', filterList, true);
+      document.addEventListener('input', filterList, true);
+      /* openOrderModal ghi lại innerHTML => bỏ cờ để lấy lại danh sách mới */
+      const oOpen = openOrderModal;
+      openOrderModal = function () {
+        delete document.getElementById('orderMaterialList').dataset.filtered;
+        resetCache();
+        return oOpen.apply(this, arguments);
+      };
+    })();
+  </script>
+  <!-- ===== Bổ sung: Thanh trên cùng tự ẩn sau 10 giây (chỉ đổi hiển thị, KHÔNG đổi logic cũ) ===== -->
+  <script>
+    (function () {
+      const DELAY = 10000;
+      const bar = document.querySelector('.topbar');
+      const login = document.getElementById('loginOverlay');
+      if (!bar) return;
+      let timer = null;
+
+      function schedule() {
+        clearTimeout(timer);
+        if (document.body.classList.contains('topbar-hidden')) return;
+        if (login && !login.classList.contains('hidden')) return;   // chưa đăng nhập thì chưa đếm
+        timer = setTimeout(function () {
+          // đang rê chuột trên thanh hoặc đang mở menu ⋯ thì đếm lại
+          if (bar.matches(':hover') || bar.querySelector('.tb-open')) { schedule(); return; }
+          document.body.classList.add('topbar-hidden');   // không ghi localStorage, giữ nguyên lựa chọn đã lưu
+        }, DELAY);
+      }
+
+      const oToggle = toggleTopbar;
+      toggleTopbar = function (hide) { oToggle(hide); schedule(); };
+      if (login) new MutationObserver(schedule).observe(login, { attributes: true, attributeFilter: ['class'] });
+      bar.addEventListener('pointerdown', schedule);
+      bar.addEventListener('pointerleave', schedule);
+      schedule();
+    })();
+  </script>
+  <!-- ===== Bổ sung: Đồng bộ dữ liệu giữa nhiều tab/cửa sổ cùng trình duyệt (chỉ BỌC saveState, KHÔNG đổi logic cũ) ===== -->
+  <script>
+    (function () {
+      const ch = window.BroadcastChannel ? new BroadcastChannel('nkh_wms_sync') : null;
+      let seq = 0;
+
+      function notify() {
+        if (ch) ch.postMessage('saved');
+        else { try { localStorage.setItem('nkhSyncPing', Date.now() + ':' + Math.random()); } catch (e) {} }
+      }
+
+      /* Tab khác vừa lưu: nạp lại dữ liệu mới nhất để không ghi đè mất, rồi vẽ lại màn hình */
+      async function reload() {
+        const my = ++seq;
+        try {
+          const fresh = await idbGetState();
+          if (my !== seq) return;          // đã có thông báo mới hơn
+          state = fresh;
+          renderBadgesAndKPI();
+          renderCurrentTab();
+        } catch (e) { console.error('Lỗi đồng bộ tab:', e); }
+      }
+
+      const oSave = saveState;
+      saveState = function () {
+        seq++;                             // hủy lần nạp đang dở, dữ liệu của tab này mới hơn
+        const result = oSave.apply(this, arguments);
+        Promise.resolve(result).then(notify);
+        return result;
+      };
+
+      if (ch) ch.onmessage = reload;
+      window.addEventListener('storage', function (e) {
+        // nkhSyncPing: trình duyệt cũ; STAMP: tab khác vừa tải/đẩy bản sao lưu Drive
+        if (e.key === 'nkhSyncPing' || e.key === 'wmsCloudStamp') reload();
+      });
+    })();
+  </script>
+<!-- ===== Bổ sung: Thanh tiêu đề NKH WMS đặt dọc bên trái (chỉ CSS, KHÔNG đổi logic cũ) ===== -->
+<style id="sidebarTopbarCss">
+  @media screen {
+    body { padding-left: 51px; }
+    body.topbar-hidden { padding-left: 0; }
+    .topbar {
+      position: fixed; top: 12px; bottom: 12px; left: 8px; margin: 0;
+      width: 39px; height: auto; padding: 8px 0; border-radius: 15px;
+      flex-direction: column; justify-content: space-between;
+    }
+    .topbar .brand { flex-direction: column; gap: 9px; min-height: 0; }
+    .topbar .brand-title {
+      display: block; writing-mode: vertical-rl; transform: rotate(180deg);
+      white-space: nowrap; letter-spacing: 1.3px; font-size: 12px;
+    }
+    .topbar .topbar-actions { flex-direction: column; }
+    /* menu ⋯ mở sang bên phải, canh theo đáy thanh */
+    .topbar #tbGroup { top: auto; bottom: 0; right: auto; left: calc(100% + 16px); transform-origin: bottom left; }
+  }
+  @media screen {
+    .topbar .brand-logo { width: 25px; height: 25px; font-size: 12px; border-radius: 9px; }
+    .topbar #tbGroupToggle { width: 25px; height: 25px; min-width: 0; min-height: 0; padding: 0; justify-content: center; font-size: 11px; }
+  }
+  @media screen and (max-width: 640px) {
+    body { padding-left: 33px; }
+    .topbar { top: 6px; bottom: 6px; left: 3px; margin: 0; width: 28px; padding: 7px 0; border-radius: 11px; }
+    .topbar .brand-title { font-size: 11px; }
+    .topbar .brand-logo { width: 21px; height: 21px; font-size: 10px; border-radius: 6px; }
+    .container { padding-left: 6px; padding-right: 8px; }
+  }
+  @media screen and (max-width: 640px) {
+    .topbar #tbGroupToggle { width: 21px; height: 21px; font-size: 10px; }
+  }
+</style>
+<!-- ===== Bổ sung: Mở nhiều tag + Dock kiểu macOS trên thanh tiêu đề dọc (KHÔNG đổi logic cũ) ===== -->
+<style id="tagDockCss">
+  #tagDock { flex: 1 1 0; min-height: 0; width: 100%; margin: 8px 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: 7px; }
+  #tagDock::-webkit-scrollbar { display: none; }
+  #tagDock button { flex: none; width: 29px; height: 29px; padding: 0; border: 1px solid rgba(255,255,255,.85); border-radius: 9px; background: #fff; color: var(--c); font-size: 13px; cursor: pointer; box-shadow: 0 3px 8px rgba(15,23,42,.18); transition: transform .15s; animation: dkIn .3s ease-out; }
+  #tagDock button:hover { transform: scale(1.18); }
+  #dkMin { width: 18px; height: 18px; margin-right: 8px; padding: 0; border: 0; border-radius: 50%; background: #febc2e; color: #7a4b00; font-size: 10px; cursor: pointer; vertical-align: middle; }
+  body.dk-min .panel { display: none; }
+  /* Đang tạo đơn: Dock nổi trên lớp mờ để mở tag khác kiểm tra */
+  #orderModal.dk-hide { display: none !important; }
+  #orderModal .modal-header #dkOrderMin { margin-left: auto; margin-right: 10px; }
+  @media screen {
+    body:has(#orderModal.open:not(.dk-hide)) .topbar { z-index: 105; display: flex !important; }
+    body:has(#orderModal.open) #orderModal { padding-left: 55px; }
+  }
+  @media screen and (max-width: 640px) { body:has(#orderModal.open) #orderModal { padding-left: 36px; } }
+  @keyframes dkIn { from { opacity: 0; transform: translateX(30px) scale(1.6); } }
+  @media screen and (max-width: 640px) { #tagDock button { width: 23px; height: 23px; font-size: 11px; border-radius: 7px; } }
+  @media (prefers-reduced-motion: reduce) { #tagDock button { animation: none; transition: none; } }
+  @media print { #tagDock, #dkMin { display: none !important; } }
+</style>
+<script id="tagDockJs">
+(function () {
+  const top = document.querySelector('.topbar');
+  if (!top) return;
+  const dock = document.createElement('div');
+  dock.id = 'tagDock';
+  top.insertBefore(dock, top.querySelector('.topbar-actions'));
+
+  const COLORS = { master: '#0ea5e9', inventory: '#d97706', outbound: '#ea580c', inbound: '#059669', transfer: '#7c3aed', putaway: '#db2777', alert: '#dc2626', hanging: '#0d9488' };
+  const opened = [currentTab];
+  const memory = {};               // tìm kiếm, trang, vị trí cuộn của từng tag
+  let shown = '';
+
+  function remember() {
+    const w = document.querySelector('.table-wrap');
+    memory[currentTab] = { q: document.getElementById('searchInput').value, page: currentPage, y: window.scrollY, x: w.scrollLeft, t: w.scrollTop };
+  }
+
+  function render() {
+    const minimized = document.body.classList.contains('dk-min');
+    const om = document.getElementById('orderModal');
+    const ordering = om.classList.contains('open');
+    const hidden = ordering && om.classList.contains('dk-hide');
+    let list = opened.filter(t => minimized || t !== currentTab);
+    if (ordering && !hidden) list = [...new Set(['inventory', ...opened])];
+    const key = list.join() + '|' + hidden;
+    if (key === shown) return;
+    shown = key;
+    dock.innerHTML = '';
+    list.forEach(t => {
+      const m = TAB_META[t], b = document.createElement('button');
+      b.type = 'button';
+      b.title = m.title + ' (chuột phải hoặc nhấn giữ để đóng)';
+      b.setAttribute('aria-label', 'Mở lại ' + m.title);
+      b.style.setProperty('--c', COLORS[t] || '#4f46e5');
+      b.innerHTML = '<i class="fa-solid ' + m.icon + '"></i>';
+      b.onclick = () => { hideOrder(); restore(t); };
+      b.oncontextmenu = e => { e.preventDefault(); opened.splice(opened.indexOf(t), 1); delete memory[t]; render(); };
+      dock.appendChild(b);
+    });
+    if (hidden) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = 'dkOrder';
+      b.title = 'Mở lại đơn đang tạo ' + document.getElementById('orderCode').value;
+      b.setAttribute('aria-label', b.title);
+      b.style.cssText = '--c:#fff;background:#059669';
+      b.innerHTML = '<i class="fa-solid fa-file-circle-plus"></i>';
+      b.onclick = showOrder;
+      dock.appendChild(b);
+    }
+  }
+
+  /* ---------- Thu nhỏ / mở lại đơn đang tạo (chỉ ẩn đi, dữ liệu đang nhập giữ nguyên) ---------- */
+  const orderModal = document.getElementById('orderModal');
+  let orderTab = 'outbound';
+  function hideOrder() {
+    if (!orderModal.classList.contains('open') || orderModal.classList.contains('dk-hide')) return;
+    orderTab = currentTab;
+    if (document.activeElement) document.activeElement.blur();
+    orderModal.classList.add('dk-hide');
+    render();
+  }
+  function showOrder() {
+    if (currentTab !== orderTab || document.body.classList.contains('dk-min')) restore(orderTab);
+    orderModal.classList.remove('dk-hide');
+    renderOrderLines();                       // cập nhật lại Remain (sys)
+    render();
+  }
+  new MutationObserver(() => {
+    if (!orderModal.classList.contains('open') && orderModal.classList.contains('dk-hide')) orderModal.classList.remove('dk-hide');
+    render();
+  }).observe(orderModal, { attributes: true, attributeFilter: ['class'] });
+
+  const oldOpenOrder = openOrderModal;
+  openOrderModal = function () {
+    if (orderModal.classList.contains('dk-hide')) { showOrder(); return; }   // không tạo đè đơn đang dở
+    return oldOpenOrder.apply(this, arguments);
+  };
+  if (typeof hgoCreate === 'function') {
+    const oldHgoCreate = hgoCreate;
+    hgoCreate = function () {
+      if (orderModal.classList.contains('dk-hide')) {
+        hgoClose(); showOrder();
+        showToast('Đang có đơn chưa lưu, hãy lưu hoặc đóng đơn này trước.', 'info');
+        return;
+      }
+      return oldHgoCreate.apply(this, arguments);
+    };
+  }
+
+  const orderMin = document.createElement('button');
+  orderMin.type = 'button'; orderMin.id = 'dkOrderMin'; orderMin.className = 'modal-close';
+  orderMin.title = 'Thu nhỏ đơn'; orderMin.setAttribute('aria-label', 'Thu nhỏ đơn');
+  orderMin.innerHTML = '<i class="fa-solid fa-minus"></i>';
+  orderMin.onclick = hideOrder;
+  orderModal.querySelector('.modal-close').before(orderMin);
+
+  function restore(t) {
+    const s = memory[t];
+    switchTab(t);
+    if (!s) return;
+    const input = document.getElementById('searchInput');
+    input.value = s.q;
+    searchQuery = s.q.trim().toLowerCase();
+    document.getElementById('clearSearchBtn').classList.toggle('visible', searchQuery.length > 0);
+    currentPage = s.page;
+    renderTableOnly();
+    const w = document.querySelector('.table-wrap');
+    w.scrollLeft = s.x; w.scrollTop = s.t;
+    window.scrollTo(0, s.y);
+  }
+
+  const oldSwitch = switchTab;
+  switchTab = function (tab) {
+    if (!document.body.classList.contains('dk-min')) remember();
+    oldSwitch.apply(this, arguments);
+    document.body.classList.remove('dk-min');
+    if (!opened.includes(tab)) opened.push(tab);
+    render();
+  };
+
+  function minimize() {
+    remember();
+    if (!opened.includes(currentTab)) opened.push(currentTab);
+    if (document.body.classList.contains('topbar-hidden')) toggleTopbar(false);
+    document.body.classList.add('dk-min');
+    document.querySelector('.tabs-bar').classList.remove('tabs-focus');
+    document.querySelectorAll('.tabs-bar .tab-btn').forEach(b => { b.classList.remove('active'); b.removeAttribute('title'); });
+    render();
+  }
+
+  /* Nút vàng thu nhỏ: tiêu đề được vẽ lại mỗi lần đổi tag nên theo dõi để gắn lại */
+  const title = document.getElementById('panelTitle');
+  function addButton() {
+    if (title.querySelector('#dkMin')) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.id = 'dkMin'; b.title = 'Thu nhỏ tag'; b.setAttribute('aria-label', 'Thu nhỏ tag');
+    b.innerHTML = '<i class="fa-solid fa-minus"></i>';
+    b.onclick = minimize;
+    title.prepend(b);
+  }
+  new MutationObserver(addButton).observe(title, { childList: true });
+  addButton();
+
+  /* Đăng xuất thì dọn Dock */
+  const oldLogout = doLogout;
+  doLogout = function () {
+    oldLogout.apply(this, arguments);
+    if (orderModal.classList.contains('open')) closeOrderModal();
+    opened.length = 0; opened.push(currentTab);
+    Object.keys(memory).forEach(k => delete memory[k]);
+    document.body.classList.remove('dk-min');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === currentTab));
+    render();
+  };
+})();
+</script>
+<!-- ===== Bổ sung: Nút (–) thu nhỏ cho mọi form có nút ✕ (chỉ thêm, KHÔNG đổi logic cũ) ===== -->
+<style id="formMinCss">
+  .mf-hide { display: none !important; }
+  .mf-min.modal-close { margin-left: auto; margin-right: 10px; }
+  .mf-min.modal-close:hover { transform: none; }
+  .mf-min.cb-x, .mf-min.btn { margin-left: auto; margin-right: 6px; }
+  #mfDock { flex: 0 1 auto; min-height: 0; max-height: 45%; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  #mfDock:not(:empty) { margin-bottom: 8px; padding: 3px 0; }
+  #mfDock button { flex: none; width: 29px; height: 29px; padding: 0; border: 1px solid rgba(255,255,255,.85); border-radius: 9px; background: #4f46e5; color: #fff; font-size: 13px; cursor: pointer; box-shadow: 0 3px 8px rgba(15,23,42,.18); }
+  @media screen {
+    body.mf-has .topbar { z-index: 10001; display: flex !important; }
+    body.mf-has.topbar-hidden { padding-left: 51px; }
+    body.mf-has :is(.modal-backdrop, .am-modal-bg, #cbModal, #dupModal) { padding-left: 55px; }
+  }
+  @media screen and (max-width: 640px) {
+    #mfDock button { width: 23px; height: 23px; font-size: 11px; border-radius: 7px; }
+    body.mf-has.topbar-hidden { padding-left: 33px; }
+    body.mf-has :is(.modal-backdrop, .am-modal-bg, #cbModal, #dupModal) { padding-left: 36px; }
+  }
+  @media print { #mfDock, .mf-min { display: none !important; } }
+</style>
+<script id="formMinJs">
+(function () {
+  const top = document.querySelector('.topbar');
+  if (!top) return;
+  const OVERLAY = '.modal-backdrop, .am-modal-bg, #cbModal, #dupModal';
+  const CLOSE = '.modal-close, .cb-x, [data-dup="close"], button[onclick="amCloseGroup()"]';
+  const dock = document.createElement('div');
+  dock.id = 'mfDock';
+  top.insertBefore(dock, top.querySelector('.topbar-actions'));
+  const items = new Map();   // form đang thu nhỏ -> nút trên thanh dọc
+
+  function restore(el) {
+    const b = items.get(el);
+    if (!b) return;
+    items.delete(el);
+    b.remove();
+    el.classList.remove('mf-hide');
+    document.body.classList.toggle('mf-has', items.size > 0);
+  }
+
+  function minimize(el) {
+    const head = el.querySelector('h3, h4, .dup-head > span');
+    const name = (head && head.textContent.trim()) || 'Form';
+    const icon = head && head.parentElement.querySelector('i.fa-solid:not(.fa-xmark):not(.fa-minus):not(.fa-file-excel)');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = 'Mở lại: ' + name;
+    b.setAttribute('aria-label', b.title);
+    b.innerHTML = '<i class="' + (icon ? icon.className : 'fa-solid fa-window-restore') + '"></i>';
+    b.onclick = () => restore(el);
+    if (document.activeElement) document.activeElement.blur();
+    items.set(el, b);
+    dock.appendChild(b);
+    el.classList.add('mf-hide');
+    document.body.classList.add('mf-has');
+    if (document.body.classList.contains('topbar-hidden')) toggleTopbar(false);
+  }
+
+  /* Gắn nút (–) ngay trước nút ✕; form đơn xuất đã có sẵn nên bỏ qua */
+  function addButtons() {
+    document.querySelectorAll(OVERLAY).forEach(el => {
+      if (el.id === 'orderModal') return;
+      if (!el.dataset.mfHooked) {
+        el.dataset.mfHooked = '1';
+        /* mở lại form bằng nút cũ thì tự hiện lại (không tính lần tự làm mới dữ liệu) */
+        const add = el.classList.add;
+        el.classList.add = function (...names) {
+          add.apply(this, names);
+          if (names.includes('open') && (!navigator.userActivation || navigator.userActivation.isActive)) restore(el);
+        };
+      }
+      el.querySelectorAll(CLOSE).forEach(x => {
+        if (x.classList.contains('mf-min') || !x.querySelector('.fa-xmark') && !/[✕×]/.test(x.textContent)) return;
+        if (x.closest('.modal-footer') || x.parentElement.querySelector(':scope > .mf-min')) return;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = x.className + ' mf-min';
+        b.title = 'Thu nhỏ'; b.setAttribute('aria-label', 'Thu nhỏ');
+        b.innerHTML = '<i class="fa-solid fa-minus"></i>';
+        b.onclick = e => { e.stopPropagation(); minimize(el); };
+        x.before(b);
+      });
+    });
+  }
+
+  /* Form đang nhập dở: bấm mở lại thì hiện đúng dữ liệu cũ, không để form mới ghi đè */
+  ['openAddModal', 'openEditModal', 'openBulkTransfer', 'openReturn', 'hgOpen', 'ccForm', 'openLabelModal', 'lbQrOpen'].forEach(fn => {
+    const old = window[fn];
+    if (typeof old !== 'function') return;
+    const id = { openAddModal: 'formModal', openEditModal: 'formModal', openBulkTransfer: 'bulkTransferModal', openReturn: 'returnModal', hgOpen: 'hangingModal', ccForm: 'ccFormModal', openLabelModal: 'labelModal', lbQrOpen: 'lbQrModal' }[fn];
+    window[fn] = function () {
+      const el = document.getElementById(id);
+      const toCont = fn === 'openAddModal' && currentTab === 'contSchedule';
+      if (!toCont && el && items.has(el)) {
+        restore(el);
+        showToast('Đang có form chưa đóng, hãy lưu hoặc đóng form này trước.', 'info');
+        return;
+      }
+      return old.apply(this, arguments);
+    };
+  });
+
+  /* Form đang ẩn không bị phím Esc đóng mất */
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && [...items.keys()].some(el => ['amModal', 'dcViewModal', 'pdModal', 'ccModal', 'ccFormModal'].includes(el.id))) e.stopImmediatePropagation();
+  }, true);
+
+  /* Form bị đóng hoặc bị xoá bởi logic cũ thì gỡ biểu tượng */
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      addButtons();
+      items.forEach((b, el) => {
+        const gone = !el.isConnected || (el.id !== 'amModal' && !el.classList.contains('open'));
+        if (gone) restore(el);
+      });
+    });
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  addButtons();
+
+  const oldLogout = doLogout;
+  doLogout = function () {
+    oldLogout.apply(this, arguments);
+    [...items.keys()].forEach(el => { restore(el); el.classList.remove('open'); if (el.id === 'amModal') el.remove(); });
+  };
+})();
+</script>
 </body>
 </html>
