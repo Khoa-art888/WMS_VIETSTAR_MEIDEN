@@ -14821,5 +14821,35 @@ function macBadge(btn, n) {
   body #mfDock button[title="Mở lại: Sao lưu dữ liệu"]::before { width: 90%; height: 90%; background: linear-gradient(180deg, #5ac8fa, #007aff); }
   body #mfDock button:hover { transform: scale(1.15); }
 </style>
+<!-- ===== Bổ sung: khi đã đăng xuất, chỉ tài khoản admin mới thấy ô mật khẩu admin (KHÔNG đổi logic cũ) ===== -->
+<script>
+(function () {
+  var KEY = 'wms_known_roles';
+  var $ = function (id) { return document.getElementById(id); };
+  var overlay = $('cpOverlay'), login = $('loginOverlay'), user = $('cpUser'), perm = $('cpPerm'), lbl = $('cpPermLbl');
+  if (!overlay || !login || !user || !perm || !lbl) return;
+  function read() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  // Ghi nhớ vai trò của tài khoản đã đăng nhập trên máy này (không lưu mật khẩu)
+  function remember() {
+    var u = getSessionUser();
+    if (!u) return;
+    var map = read();
+    map[String(u.username).trim().toLowerCase()] = String(u.role).trim().toLowerCase();
+    try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) {}
+  }
+  // Đang đăng nhập thì giữ nguyên cách ẩn/hiện cũ
+  function sync() {
+    if (getSessionUser()) return;
+    var admin = read()[user.value.trim().toLowerCase()] === 'admin';
+    lbl.style.display = perm.parentElement.style.display = admin ? '' : 'none';
+    if (!admin) perm.value = '';
+  }
+  remember();
+  new MutationObserver(remember).observe(login, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(function () { if (!overlay.classList.contains('hidden')) sync(); }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+  user.addEventListener('input', sync);
+  user.addEventListener('change', sync);
+})();
+</script>
 </body>
 </html>
