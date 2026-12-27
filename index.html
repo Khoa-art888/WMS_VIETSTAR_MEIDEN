@@ -13358,7 +13358,7 @@ function macBadge(btn, n) {
 <script>
 (function () {
   const $ = id => document.getElementById(id);
-  const TABS = [['master','Master data'],['inventory','Inventory'],['stocktake','Kiểm kê'],['outbound','Outbound'],['inbound','Inbound'],['inboundDocs','Chứng từ nhập'],['contSchedule','Lịch cont về'],['transfer','Transfer'],['putaway','Putaway'],['alert','Material Alert'],['hanging','Unplanned GI']];
+  const TABS = [['master','Master data'],['inventory','Inventory'],['stocktake','Kiểm kê'],['stockcard','Stock Card'],['outbound','Outbound'],['inbound','Inbound'],['inboundDocs','Chứng từ nhập'],['contSchedule','Lịch cont về'],['transfer','Transfer'],['putaway','Putaway'],['alert','Material Alert'],['hanging','Unplanned GI']];
   const box = (t, k) => `<td><input type="checkbox" data-t="${t}" data-k="${k}" style="width:auto"></td>`;
   $('pmRows').innerHTML = TABS.map(([t, n]) => `<tr><td style="text-align:left">${n}</td>${box(t,'o')}${box(t,'e')}${box(t,'d')}</tr>`).join('');
   let pass = '', users = [];
@@ -13622,7 +13622,7 @@ function macBadge(btn, n) {
 <style id="pmTabHide"></style>
 <script>
 (function () {
-  const CHILD = { inventory: ['stocktake'], inbound: ['inboundDocs', 'contSchedule'] };
+  const CHILD = { inventory: ['stocktake', 'stockcard'], inbound: ['inboundDocs', 'contSchedule'] };
   const ORDER = ['master', 'inventory', 'outbound', 'inbound', 'transfer', 'putaway', 'alert', 'hanging'];
   function hidden() {
     const u = getSessionUser(), set = new Set();
@@ -14875,6 +14875,277 @@ function macBadge(btn, n) {
   new MutationObserver(function () { if (!overlay.classList.contains('hidden')) sync(); }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
   user.addEventListener('input', sync);
   user.addEventListener('change', sync);
+})();
+</script>
+<!-- ===== Bổ sung: tag "Stock Card" (menu Inventory, sau Kiểm kê). CHỈ ĐỌC dữ liệu, KHÔNG đổi logic cũ ===== -->
+<style>
+  .sc-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; margin: 0 0 10px; border: 1px solid var(--slate-200, #e2e8f0); border-radius: 12px; background: var(--slate-50, #f8fafc); font-size: 13px; }
+  .sc-bar input, .sc-bar select { padding: 7px 10px; border: 1px solid var(--slate-300, #cbd5e1); border-radius: 8px; font: inherit; }
+  .sc-bar input { min-width: 220px; }
+  .sc-chip { padding: 5px 11px; border-radius: 999px; font-weight: 700; background: #e2e8f0; color: #334155; }
+  .sc-chip.in { background: #dcfce7; color: #15803d; }
+  .sc-chip.out { background: #fee2e2; color: #b91c1c; }
+  #tableHead th.sc-qty, #tableBody td.sc-qty { text-align: center !important; width: 90px; font-variant-numeric: tabular-nums; }
+  .sc-locs { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-height: 110px; overflow-y: auto; }
+  .sc-loc { padding: 4px 10px; border-radius: 8px; background: #fff; border: 1px solid var(--slate-200, #e2e8f0); white-space: nowrap; }
+  .sc-loc b { color: #1d4ed8; margin-left: 4px; }
+  .sc-total { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; gap: 9px; padding: 7px 18px; border-radius: 999px; font-weight: 700; color: #0b3a82;
+    background: linear-gradient(160deg, rgba(255,255,255,.75), rgba(125,190,255,.38) 45%, rgba(167,139,250,.32)); border: 1px solid rgba(255,255,255,.95);
+    box-shadow: inset 1.5px 1.5px 1px #fff, inset -1.5px -1.5px 2px rgba(255,255,255,.7), inset 0 -8px 14px rgba(59,130,246,.18), 0 6px 18px rgba(37,99,235,.28), 0 0 0 1px rgba(96,165,250,.35);
+    -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); }
+  .sc-total::before { content: ""; position: absolute; left: 8%; right: 8%; top: 2px; height: 42%; border-radius: 999px; background: linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,0)); z-index: -1; }
+  .sc-total::after { content: ""; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.85), transparent); animation: scShine 3.6s ease-in-out infinite; z-index: -1; }
+  .sc-total b { font-size: 19px; line-height: 1.1; font-variant-numeric: tabular-nums; color: #1d4ed8; text-shadow: 0 1px 0 #fff; }
+  @keyframes scShine { 0%, 55% { left: -40%; } 100% { left: 130%; } }
+  @media (prefers-reduced-motion: reduce) { .sc-total::after { animation: none; display: none; } }
+  .sc-glass { display: inline-block; position: relative; padding: 5px 16px; border-radius: 999px; font-weight: 800; font-size: 14px; color: #0b2a6f !important; font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, rgba(255,255,255,.85), rgba(147,197,253,.45) 55%, rgba(196,181,253,.55)) !important; border: 1px solid rgba(255,255,255,.95);
+    box-shadow: inset 0 1px 1px #fff, inset 0 -6px 10px rgba(99,102,241,.22), 0 0 0 1px rgba(96,165,250,.45), 0 6px 16px rgba(59,130,246,.35);
+    -webkit-backdrop-filter: blur(10px) saturate(180%); backdrop-filter: blur(10px) saturate(180%); }
+  .sc-glass::before { content: ""; position: absolute; left: 12%; right: 12%; top: 2px; height: 38%; border-radius: 999px; background: linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,255,255,0)); pointer-events: none; }
+  /* Ô "Tồn hiện tại" cùng cỡ với Tổng nhập / Tổng xuất */
+  .sc-chip, .sc-total { box-sizing: border-box; height: 32px; display: inline-flex; align-items: center; padding: 0 14px; font-size: 13px; line-height: 1; }
+  .sc-total { gap: 6px; }
+  .sc-total b { font-size: 13px; line-height: 1; }
+  /* Số tồn cuối: viên kính nổi vàng pastel */
+  .sc-glass { color: #7a5200 !important; border-color: rgba(255,255,255,.95);
+    background: linear-gradient(180deg, rgba(255,253,235,.95), rgba(254,240,170,.85) 55%, rgba(253,224,135,.9)) !important;
+    box-shadow: inset 0 1px 1px #fff, inset 0 -6px 10px rgba(245,190,40,.22), 0 0 0 1px rgba(250,204,21,.5), 0 6px 16px rgba(234,179,8,.32); }
+  .sc-desc { flex-basis: 100%; color: var(--slate-500, #64748b); }
+</style>
+<script>
+(function () {
+  const HEAD = ['Ngày giờ', 'Loại', 'Xuất cho DO', 'Nhập', 'Xuất', 'Tồn', 'Location', 'Remark'];
+  let mat = '', cycle = 'last', logs = [];
+  const fix = n => Number((Number(n) || 0).toFixed(6));
+  const fmt = n => Number(n).toLocaleString();
+
+  TAB_META.stockcard = { title: 'Stock Card', icon: 'fa-timeline', desc: 'Lịch sử nhập, xuất và tồn của 1 mã Material cho đến khi stock bằng 0.', importable: false };
+
+  const menuRef = document.querySelector('.tab-dd-menu button[data-go="stocktake"]');
+  if (menuRef) menuRef.insertAdjacentHTML('afterend', '<button data-go="stockcard"><i class="fa-solid fa-timeline"></i> Stock Card</button>');
+
+  /* Đọc lịch sử Inventory để lấy các lần nhập / điều chỉnh trực tiếp */
+  async function loadLogs() {
+    try {
+      const db = await ivhDB();
+      const req = db.transaction('logs').objectStore('logs').getAll();
+      await new Promise((res, rej) => { req.onsuccess = res; req.onerror = () => rej(req.error); });
+      logs = req.result;
+    } catch (e) { console.error('Lỗi đọc lịch sử:', e); }
+  }
+
+  /* Dựng thẻ kho: Nhập (Inbound Done), Xuất (Outbound), Điều chỉnh trực tiếp. Transfer không đổi tổng tồn của mã. */
+  function build() {
+    const key = normKey(mat);
+    if (!key) return { cycles: [], current: 0 };
+    const same = r => normKey(r.material) === key;
+    const ev = [];
+    state.inbound.filter(r => same(r) && inboundIsDone(r)).forEach(r => {
+      const p = state.putaway.find(x => x.inboundId === r.id);
+      ev.push({ at: r.doneAt || createdAtOf(r), type: 'Nhập', qty: Number(r.qty) || 0, doNo: '', loc: r.location || '', remark: (p ? p.remark : r.remark) || '' });
+    });
+    state.outbound.filter(r => same(r) && Number(r.qtyPick)).forEach(r => {
+      const o = (state.outboundOrders || []).find(x => x.id === r.orderId);
+      const bu = String(r.remark || '').startsWith('Pick bù');
+      ev.push({ at: (o && !bu) ? o.exportedAt : createdAtOf(r), type: 'Xuất', qty: -Number(r.qtyPick),
+        doNo: o ? (String(o.doNo || '').trim() || `${o.code} (chưa có DO)`) : (r.orderId ? '(đơn đã xóa)' : '(xuất không theo đơn)'),
+        loc: r.location || '', remark: r.remark || '' });
+    });
+    const adj = new Map();
+    logs.filter(e => same(e) && String(e.source || '').startsWith('Inventory (trực tiếp')).forEach(e => {
+      const c = e.changes.find(x => x[0] === 'remainSys');
+      if (!c) return;
+      const g = adj.get(e.at) || { qty: 0, locs: new Set(), remarks: new Set() };
+      g.qty += (Number(c[2]) || 0) - (Number(c[1]) || 0);
+      g.locs.add(e.location);
+      if (e.remark) g.remarks.add(e.remark);
+      adj.set(e.at, g);
+    });
+    adj.forEach((g, at) => { if (fix(g.qty)) ev.push({ at, type: 'Điều chỉnh / Import', qty: fix(g.qty), doNo: '', loc: [...g.locs].join(', '), remark: [...g.remarks].join('; ') }); });
+    const time = e => Date.parse(e.at) || 0;
+    ev.sort((a, b) => time(a) - time(b) || b.qty - a.qty);
+
+    const current = fix(state.inventory.filter(same).reduce((s, r) => s + (Number(r.qtySys) || 0), 0) - (buildPickIndex().byMat.get(key) || 0));
+    const opening = fix(current - ev.reduce((s, e) => s + e.qty, 0));
+    if (opening) ev.unshift({ at: '', type: 'Tồn đầu (không có chứng từ)', qty: opening, doNo: '', loc: '', remark: '' });
+
+    /* Mỗi đợt kết thúc khi tồn về 0 */
+    const cycles = [];
+    let bal = 0, cur = [];
+    ev.forEach(e => {
+      bal = fix(bal + e.qty);
+      cur.push({ ...e, bal });
+      if (bal === 0) { cycles.push(cur); cur = []; }
+    });
+    if (cur.length) cycles.push(cur);
+    return { cycles, current };
+  }
+
+  /* Tồn theo từng Location = Qty (Sys) của Inventory - số đã xuất tại Location đó */
+  function locList(current) {
+    const key = normKey(mat), ix = buildPickIndex(), map = new Map();
+    state.inventory.filter(r => normKey(r.material) === key).forEach(r => {
+      const k = normKey(r.location), g = map.get(k) || { name: String(r.location || '').trim(), sys: 0 };
+      g.sys += Number(r.qtySys) || 0;
+      map.set(k, g);
+    });
+    const list = [...map].map(([k, g]) => ({ name: g.name || '(trống)', qty: fix(g.sys - (ix.byMatLoc.get(key + '\u0001' + k) || 0)) }))
+      .filter(x => x.qty).sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
+    const rest = fix(current - list.reduce((s, x) => s + x.qty, 0));
+    if (rest) list.push({ name: 'Chưa rõ Location', qty: rest });
+    return { list, rest };
+  }
+  function locHtml(current) {
+    const { list, rest } = locList(current);
+    if (!list.length) return '';
+    return `<div class="sc-locs"><b><i class="fa-solid fa-location-dot"></i> Location (${list.length - (rest ? 1 : 0)}):</b>${list.map(x => `<span class="sc-loc">${escapeHtml(x.name)} <b>${fmt(x.qty)}</b></span>`).join('')}</div>`;
+  }
+
+  function view() {
+    const d = build();
+    const rows = cycle === 'all' ? d.cycles.flat() : (d.cycles[cycle === 'last' ? d.cycles.length - 1 : Number(cycle)] || []);
+    return { ...d, rows };
+  }
+  const filtered = rows => rows.filter(r => matchesSearch([fmtDateTime(r.at), r.type, r.doNo, r.loc, r.remark]));
+
+  function renderInfo(d) {
+    const sel = document.getElementById('scCycle'), info = document.getElementById('scInfo');
+    if (!sel || !info) return;
+    sel.innerHTML = d.cycles.map((c, i) => {
+      const from = fmtDateTime(c[0].at) || 'Tồn đầu', done = c[c.length - 1].bal === 0;
+      return `<option value="${i}">Đợt ${i + 1}: ${escapeHtml(from)} (${done ? 'đã hết tồn' : 'còn tồn'})</option>`;
+    }).join('') + '<option value="all">Tất cả các đợt</option>';
+    sel.value = cycle === 'last' ? String(d.cycles.length - 1) : cycle;
+    const sum = sign => fix(d.rows.reduce((s, r) => s + (r.qty * sign > 0 ? r.qty * sign : 0), 0));
+    const m = findMaster(mat) || state.inventory.find(r => normKey(r.material) === normKey(mat));
+    info.innerHTML = !mat ? '<span class="sc-desc">Nhập mã Material để xem lịch sử.</span>'
+      : `<span class="sc-chip in">Tổng nhập: ${fmt(sum(1))}</span> <span class="sc-chip out">Tổng xuất: ${fmt(sum(-1))}</span> <span class="sc-total"><i class="fa-solid fa-cubes-stacked"></i> Tồn hiện tại <b>${fmt(d.current)}</b></span>
+         <div class="sc-desc">${m ? [m.description && escapeHtml(m.description), m.basicMat && 'Basic Mat.: ' + escapeHtml(m.basicMat)].filter(Boolean).join(' · ') : ''}</div>${locHtml(d.current)}`;
+  }
+
+  const origRT = renderTableOnly;
+  renderTableOnly = function (...args) {
+    if (currentTab !== 'stockcard') return origRT.apply(this, args);
+    const thead = document.getElementById('tableHead'), tbody = document.getElementById('tableBody');
+    const d = view(), rows = filtered(d.rows);
+    renderInfo(d);
+    thead.innerHTML = '<tr><th>#</th>' + HEAD.map(h => `<th${['Nhập', 'Xuất', 'Tồn'].includes(h) ? ' class="sc-qty"' : ''}>${h}</th>`).join('') + '</tr>';
+    document.getElementById('pager').innerHTML = '';
+    pageOffset = 0;
+    if (!rows.length) return renderEmpty(tbody, HEAD.length + 1);
+    tbody.innerHTML = paginate(rows).map((r, i) => `<tr>
+      <td>${i + 1 + pageOffset}</td>
+      <td style="white-space:nowrap">${escapeHtml(fmtDateTime(r.at) || '—')}</td>
+      <td style="white-space:nowrap;font-weight:700">${escapeHtml(r.type)}</td>
+      <td>${escapeHtml(r.doNo)}</td>
+      <td class="sc-qty" style="color:#15803d;font-weight:700">${r.qty > 0 ? '+' + fmt(r.qty) : ''}</td>
+      <td class="sc-qty" style="color:#b91c1c;font-weight:700">${r.qty < 0 ? fmt(r.qty) : ''}</td>
+      <td class="sc-qty">${r === ((d.cycles[d.cycles.length - 1] || []).slice(-1)[0]) ? `<b class="sc-glass">${fmt(r.bal)}</b>` : `<b>${fmt(r.bal)}</b>`}</td>
+      <td>${escapeHtml(r.loc)}</td>
+      <td>${escapeHtml(r.remark)}</td>
+    </tr>`).join('');
+  };
+
+  const origRC = renderCurrentTab;
+  renderCurrentTab = function (...args) {
+    const bar = document.getElementById('scBar');
+    if (bar && currentTab !== 'stockcard') bar.remove();
+    origRC.apply(this, args);
+    if (currentTab !== 'stockcard') return;
+    document.getElementById('addRowBtn').style.display = 'none';
+    const mats = [...new Set([...state.inventory, ...state.inbound, ...state.outbound].map(r => String(r.material || '').trim().toUpperCase()).filter(Boolean))].sort();
+    document.getElementById('templateBanner').innerHTML = `<div class="sc-bar" id="scBar">
+      <input type="search" id="scMat" list="scList" placeholder="Nhập mã Material..." autocomplete="off" value="${escapeHtml(mat)}" />
+      <datalist id="scList">${mats.map(m => `<option value="${escapeHtml(m)}"></option>`).join('')}</datalist>
+      <select id="scCycle" aria-label="Chọn đợt tồn"></select>
+      <span id="scInfo" style="display:contents"></span></div>`;
+    document.getElementById('scMat').oninput = e => { mat = e.target.value.trim(); cycle = 'last'; currentPage = 1; renderTableOnly(); };
+    document.getElementById('scCycle').onchange = e => { cycle = e.target.value; currentPage = 1; renderTableOnly(); };
+    renderTableOnly();
+    loadLogs().then(() => { if (currentTab === 'stockcard') renderTableOnly(); });
+  };
+
+  const origSwitch = switchTab;
+  switchTab = function (tab) {
+    const r = origSwitch.apply(this, arguments);
+    const b = document.querySelector('.tab-btn[data-tab="inventory"]');
+    if (b && currentTab === 'stockcard') b.classList.add('active');
+    return r;
+  };
+
+  /* Dựng sheet Excel giống màn hình Stock Card */
+  function sheet(d, rows) {
+    const line = { style: 'thin', color: { rgb: '808080' } };
+    const ws = {}, merges = [], COLS = HEAD.length + 1;
+    let R = 0, maxC = 0;
+    function put(c, v, o = {}) {
+      const num = typeof v === 'number';
+      const style = { border: { top: line, bottom: line, left: line, right: line },
+        font: { bold: !!o.bold, sz: o.sz || 11, color: { rgb: o.color || '000000' } },
+        alignment: { vertical: 'center', horizontal: o.align || 'left', wrapText: !!o.wrap } };
+      if (o.fill) style.fill = { patternType: 'solid', fgColor: { rgb: o.fill } };
+      if (num) style.numFmt = (o.sign ? '+' : '') + (Number.isInteger(v) ? '#,##0' : '#,##0.00#') + (o.sign ? ';-' + (Number.isInteger(v) ? '#,##0' : '#,##0.00#') : '');
+      const cell = { t: num ? 'n' : 's', v: v ?? '' };
+      if (num) cell.z = style.numFmt;
+      /* giữ nguyên định dạng riêng, không bị bộ kẻ ô chung ghi đè */
+      Object.defineProperty(cell, 's', { get: () => style, set: () => {}, enumerable: true });
+      ws[XLSX.utils.encode_cell({ r: R, c })] = cell;
+      maxC = Math.max(maxC, c);
+    }
+    const merge = (c1, c2) => merges.push({ s: { r: R, c: c1 }, e: { r: R, c: c2 } });
+    const span = (c1, c2, v, o) => { put(c1, v, o); for (let c = c1 + 1; c <= c2; c++) put(c, '', o); merge(c1, c2); };
+    const HEADSTYLE = { bold: true, fill: 'B8CCE4', align: 'center' };
+    const code = mat.toUpperCase();
+    const m = findMaster(mat) || state.inventory.find(r => normKey(r.material) === normKey(mat)) || {};
+    const sum = sign => fix(d.rows.reduce((t, r) => t + (r.qty * sign > 0 ? r.qty * sign : 0), 0));
+
+    span(0, COLS - 1, 'STOCK CARD', { bold: true, sz: 16, align: 'center' }); R++;
+    [['Material', code], ['Material Description(EN)', m.description || ''], ['Basic Mat.', m.basicMat || '']].forEach(([k, v]) => {
+      span(0, 1, k, { bold: true }); span(2, COLS - 1, v, {}); R++;
+    });
+    [['Tổng nhập', sum(1), 'DCFCE7', '15803D'], ['Tổng xuất', sum(-1), 'FEE2E2', 'B91C1C'], ['Tồn hiện tại', d.current, 'DBEAFE', '1D4ED8']].forEach(([k, v, fill, color]) => {
+      span(0, 1, k, { bold: true, fill, color }); put(2, v, { bold: true, fill, color, align: 'center' }); R++;
+    });
+
+    const locs = locList(d.current).list;
+    if (locs.length) {
+      R++;
+      span(0, 1, 'Location', HEADSTYLE); put(2, 'Tồn', HEADSTYLE); R++;
+      locs.forEach(x => { span(0, 1, x.name, {}); put(2, x.qty, { bold: true, align: 'center' }); R++; });
+    }
+
+    R++;
+    ['#', ...HEAD].forEach((h, c) => put(c, h, HEADSTYLE)); R++;
+    const last = (d.cycles[d.cycles.length - 1] || []).slice(-1)[0];
+    rows.forEach((r, i) => {
+      put(0, i + 1, { align: 'center' });
+      put(1, fmtDateTime(r.at) || '—');
+      put(2, r.type, { bold: true, wrap: true });
+      put(3, r.doNo, { wrap: true });
+      put(4, r.qty > 0 ? r.qty : '', { bold: true, color: '15803D', align: 'center', sign: true });
+      put(5, r.qty < 0 ? r.qty : '', { bold: true, color: 'B91C1C', align: 'center', sign: true });
+      put(6, r.bal, r === last ? { bold: true, fill: 'FEF0AA', color: '7A5200', align: 'center' } : { bold: true, align: 'center' });
+      put(7, r.loc, { wrap: true });
+      put(8, r.remark, { wrap: true });
+      R++;
+    });
+    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: R - 1, c: maxC } });
+    ws['!merges'] = merges;
+    ws['!cols'] = [6, 20, 28, 28, 12, 12, 12, 18, 42].map(wch => ({ wch }));
+    return ws;
+  }
+
+  const origExport = exportToExcel;
+  exportToExcel = function (...args) {
+    if (currentTab !== 'stockcard') return origExport.apply(this, args);
+    const d = view(), rows = filtered(d.rows);
+    if (!rows.length) return showToast('Không có dữ liệu để xuất ra Excel!', 'error');
+    const ws = sheet(d, rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Stock Card');
+    XLSX.writeFile(wb, `WMS_StockCard_${mat.replace(/[^\w-]+/g, '_')}_${dateKeyOf(new Date().toISOString())}.xlsx`);
+  };
 })();
 </script>
 </body>
