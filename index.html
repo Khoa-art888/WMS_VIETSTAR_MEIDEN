@@ -7806,7 +7806,7 @@
     #ivhBody td:nth-child(2) { font-weight: 600; color: var(--slate-800); }
     #ivhBody td:nth-child(4), #ivhBody td:last-child { white-space: nowrap; }
     #ivhBody td:nth-child(4) { color: var(--slate-500); font-size: 12.5px; }
-    #ivhBody td:nth-child(7) { min-width: 380px; }
+    #ivhBody td:nth-child(9) { min-width: 380px; }
     #ivhModal .code-badge { background: linear-gradient(135deg, #fff, #eef2ff); border: 1px solid rgba(165,180,252,.6); color: #3730a3; border-radius: 8px; padding: 3px 9px; }
 
     /* Nhãn loại thay đổi */
@@ -7865,7 +7865,7 @@
         </div>
         <div class="ivh-scroll">
           <table>
-            <thead><tr><th>Ngày giờ</th><th>Người dùng</th><th>Thao tác</th><th>Nguồn</th><th>Material</th><th>Location</th><th>Transaction</th><th>Remarks</th></tr></thead>
+            <thead><tr><th>Ngày giờ</th><th>Người dùng</th><th>Thao tác</th><th>Nguồn</th><th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Location</th><th>Transaction</th><th style="text-align:right">Qty</th><th style="text-align:right">Remain</th><th>Remarks</th></tr></thead>
             <tbody id="ivhBody"></tbody>
           </table>
         </div>
@@ -8102,6 +8102,12 @@
       if (!c) return null;
       return { k: 'remainSys', label: IVH_FIELDS.remainSys, o: c[1] === null ? 0 : Number(c[1]), n: c[2] === null ? 0 : Number(c[2]) };
     }
+    /* [Mới] Cột Qty (tăng/giảm) và Remain (còn lại), tính theo Remain (sys); không đổi số lượng thì để trống */
+    function ivhQtyCols(e) {
+      const q = ivhQtyRemain(e);
+      if (!q || q.n === q.o) return { qty: '', remain: '' };
+      return { qty: Number((q.n - q.o).toFixed(6)), remain: q.n };
+    }
     function ivhTransaction(e) {
       const src = String(e.source || '');
       const isTr = /Transfer|Putaway/.test(src), isOut = /Outbound|Đơn xuất/.test(src), isIn = /Inbound/.test(src);
@@ -8146,21 +8152,40 @@
     function ivhSetSize(n) { IVH_PAGE = parseInt(n, 10) || 100; ivhPage = 1; ivhRender(); }
     function ivhGo(p) { ivhPage = p; ivhRender(); document.querySelector('#ivhModal .ivh-scroll')?.scrollTo(0, 0); }
 
+    /* [Mới] Material Description(EN) / Basic Mat. (chỉ đọc): ưu tiên giá trị đã lưu trong dòng lịch sử, sau đó Master data, rồi Inventory */
+    function ivhMatInfo() {
+      const map = new Map();
+      [...state.master, ...state.inventory].forEach(r => {
+        const k = normKey(r.material), cur = map.get(k) || { description: '', basicMat: '' };
+        map.set(k, { description: cur.description || r.description || '', basicMat: cur.basicMat || r.basicMat || '' });
+      });
+      return e => {
+        const m = map.get(normKey(e.material)) || {};
+        const pick = f => { const c = (e.changes || []).find(x => x[0] === f); return String((c && (c[2] || c[1])) || m[f] || ''); };
+        return { description: pick('description'), basicMat: pick('basicMat') };
+      };
+    }
+
     function ivhRender() {
       const rows = ivhFiltered();
       const pages = Math.max(1, Math.ceil(rows.length / IVH_PAGE));
       ivhPage = Math.min(Math.max(1, ivhPage), pages);
       const start = (ivhPage - 1) * IVH_PAGE, shown = rows.slice(start, start + IVH_PAGE);
+      const info = ivhMatInfo();
       document.getElementById('ivhBody').innerHTML = shown.map(e => `<tr>
         <td style="white-space:nowrap">${escapeHtml(fmtDateTime(e.at))}</td>
         <td>${escapeHtml(e.user)}</td>
         <td><b class="ivh-type" data-t="${e.type}">${e.type}</b></td>
         <td>${escapeHtml(e.source)}</td>
         <td><span class="code-badge">${escapeHtml(e.material)}</span></td>
+        <td>${escapeHtml(info(e).description)}</td>
+        <td>${escapeHtml(info(e).basicMat)}</td>
         <td>${ivhLocText(e) ? `${escapeHtml(ivhLocText(e)[0])} <span class="ivh-arrow">→</span> ${escapeHtml(ivhLocText(e)[1])}` : escapeHtml(e.location)}</td>
         <td><span class="ivh-n${/^Điều chuyển|^Chuyển/.test(ivhTransaction(e)) ? ' mv' : ''}">${escapeHtml(ivhTransaction(e))}</span></td>
+        <td style="text-align:right;font-weight:700;color:${(ivhQtyCols(e).qty || 0) < 0 ? '#b91c1c' : '#15803d'}">${ivhQtyCols(e).qty === '' ? '' : ivhSign(ivhQtyCols(e).qty)}</td>
+        <td style="text-align:right;font-weight:700">${ivhQtyCols(e).remain === '' ? '' : ivhFmt(ivhQtyCols(e).remain)}</td>
         <td>${escapeHtml(ivhRemark(e))}</td>
-      </tr>`).join('') || '<tr><td colspan="8">Chưa có lịch sử phù hợp. Thay đổi mới sẽ tự được ghi lại.</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="12">Chưa có lịch sử phù hợp. Thay đổi mới sẽ tự được ghi lại.</td></tr>';
       const nums = [];
       const add = n => { if (n >= 1 && n <= pages && !nums.includes(n)) nums.push(n); };
       add(1); add(ivhPage - 1); add(ivhPage); add(ivhPage + 1); add(pages);
@@ -8206,10 +8231,11 @@
       const plain = (k, v) => IVH_NUM.includes(k) ? Number(v).toLocaleString() : String(v);
       const detail = changes => changes.map(([k, o, n]) =>
         `${IVH_FIELDS[k]}: ${o === null ? '' : plain(k, o)}${o !== null && n !== null ? ' → ' : ''}${n === null ? '' : plain(k, n)}`).join('   |   ');
-      const data = [['Ngày giờ', 'Người dùng', 'Thao tác', 'Nguồn', 'Material', 'Location', 'Transaction', 'Remarks']];
-      rows.forEach(e => { const lt = ivhLocText(e); data.push([fmtDateTime(e.at), e.user, e.type, e.source, e.material, lt ? lt[0] + ' → ' + lt[1] : e.location, ivhTransaction(e), ivhRemark(e)]); });
+      const data = [['Ngày giờ', 'Người dùng', 'Thao tác', 'Nguồn', 'Material', 'Material Description(EN)', 'Basic Mat.', 'Location', 'Transaction', 'Qty', 'Remain', 'Remarks']];
+      const info = ivhMatInfo();
+      rows.forEach(e => { const lt = ivhLocText(e); data.push([fmtDateTime(e.at), e.user, e.type, e.source, e.material, info(e).description, info(e).basicMat, lt ? lt[0] + ' → ' + lt[1] : e.location, ivhTransaction(e), ivhQtyCols(e).qty, ivhQtyCols(e).remain, ivhRemark(e)]); });
       const ws = XLSX.utils.aoa_to_sheet(data);
-      ws['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 10 }, { wch: 30 }, { wch: 20 }, { wch: 18 }, { wch: 70 }, { wch: 40 }];
+      ws['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 10 }, { wch: 30 }, { wch: 20 }, { wch: 45 }, { wch: 18 }, { wch: 18 }, { wch: 70 }, { wch: 10 }, { wch: 12 }, { wch: 40 }];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'History');
       XLSX.writeFile(wb, `WMS_Inventory_History_${dateKeyOf(new Date().toISOString())}.xlsx`);
