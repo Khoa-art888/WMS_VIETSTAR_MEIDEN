@@ -11295,6 +11295,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       databaseURL: 'https://nkh-wms-default-rtdb.asia-southeast1.firebasedatabase.app',   // vd: https://ten-du-an-default-rtdb.asia-southeast1.firebasedatabase.app
       email: 'King.182.209@gmail.com'          // email tài khoản đẩy dữ liệu (tạo trong Authentication)
     };
+    window.NKH_FB = FB;
+    const CLOUD_URL = FB.databaseURL;
     const ROOT = 'nkhwms';
     const CHUNK = 2 * 1024 * 1024;   // ký tự mỗi mảnh (RTDB giới hạn 10 MB cho một chuỗi)
     const STAMP = 'wmsCloudStamp';
@@ -11500,6 +11502,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     modal.addEventListener('click', e => {
       const a = e.target === modal ? 'close' : (e.target.closest('[data-cb]') || {}).dataset?.cb;
       if (a === 'close') modal.classList.remove('open');
+      else if ((a === 'open' || a === 'pull' || a === 'auto') && localStorage.getItem('wmsLive')) alert('Hãy tắt Đồng bộ tức thời trước khi dùng chức năng này.');
       else if (a === 'open') file.click();
       else if (a === 'auto') toggleAuto();
       else if (a) run({ pull: () => pull(true), push, save }[a]);
@@ -11540,7 +11543,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     let lastSeen = '', lastPush = 0, warned = '';
     async function autoTick() {
       const password = get(AUTO);
-      if (!password || busy || !getSessionUser() || Date.now() - lastPush < 5 * 60000) return;
+      if (!password || window.localStorage.getItem('wmsLive') || busy || !getSessionUser() || Date.now() - lastPush < 5 * 60000) return;
       busy = true;
       try {
         const sig = await signature();
@@ -11568,7 +11571,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       !!document.querySelector('.modal-backdrop.open, [id$="Modal"].open');
     let told = '';
     async function autoPull() {
-      if (!CLOUD_URL || busy || document.hidden || !getSessionUser() || !stamp() || editing()) return;
+      if (localStorage.getItem('wmsLive') || busy || document.hidden || !getSessionUser() || !stamp() || editing()) return;
       busy = true;
       try {
         const m = await meta();
@@ -11619,6 +11622,235 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     new MutationObserver(autoLoad).observe(document.getElementById('loginOverlay'), { attributes: true, attributeFilter: ['class'] });
     autoLoad();
   })();
+  </script>
+  <!-- ===== Bổ sung: Đồng bộ tức thời nhiều máy (Realtime Database) ===== -->
+  <script>
+(function () {
+  const FB = window.NKH_FB, FLAG = 'wmsLive', RT = 'wmsLiveRT';
+  let shadow = {}, chain = Promise.resolve(), es = null, token = null, dirty = false, warned = '';
+  const on = () => !!localStorage.getItem(FLAG);
+  const q = job => (chain = chain.then(job).catch(e => { console.warn('Đồng bộ tức thời:', e); if (warned !== e.message) showToast('Đồng bộ tức thời lỗi: ' + e.message, 'error'); warned = e.message; }));
+  const J = JSON.stringify, clone = x => x === undefined ? x : JSON.parse(J(x));
+  const same = (a, b) => J(sort(a)) === J(sort(b));
+  const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
+  const sort = x => Array.isArray(x) ? x.map(sort) : isObj(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, sort(x[k])])) : x;
+  const enc = s => s.replace(/[^A-Za-z0-9_-]/g, c => '~' + c.charCodeAt(0).toString(16) + '_');
+
+  /* Trộn 3 chiều: base = lần đồng bộ trước, a = máy này, b = máy khác. Cột số lượng cộng dồn phần thay đổi */
+  function merge(base, a, b, key) {
+    const num = v => v !== '' && v !== null && isFinite(v);
+    if (/qty/i.test(key || '') && [base, a, b].every(num) && +a !== +base && +b !== +base) return +b + (+a - +base);
+    if (same(a, b)) return a;
+    if (same(a, base)) return b;
+    if (same(b, base)) return a;
+    if (isObj(a) && isObj(b)) {
+      const out = {};
+      new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => { const v = merge(base?.[k], a[k], b[k], k); if (v !== undefined) out[k] = v; });
+      return out;
+    }
+    if (Array.isArray(a) && Array.isArray(b)) {
+      const all = [...(base || []), ...a, ...b];
+      if (all.every(x => !isObj(x))) return [...new Set([...a, ...b])].filter(x => !(base || []).includes(x) || (a.includes(x) && b.includes(x)));
+      if (all.every(x => x && x.id)) {
+        const f = (l, id) => (l || []).find(x => x.id === id);
+        return [...new Set([...a, ...b].map(x => x.id))].map(id => merge(f(base, id), f(a, id), f(b, id))).filter(Boolean);
+      }
+      if (a.length === b.length) return a.map((x, i) => merge(base?.[i], x, b[i], key));
+    }
+    return a;
+  }
+
+  /* state -> các bản ghi riêng lẻ */
+  function entries() {
+    const out = {};
+    for (const [c, val] of Object.entries(state)) {
+      if (!Array.isArray(val) || val.some(x => !isObj(x))) { out[enc(c)] = { c, w: 1, v: val }; continue; }
+      const seen = {};
+      const keys = val.map(r => { let id = String(r.id || wmsHash(J(r))); seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += '#' + seen[id]; return enc(c + '|' + id); });
+      const old = keys.map(k => shadow[k] ? JSON.parse(shadow[k]).o : undefined);
+      val.forEach((v, i) => {
+        if (old[i] === undefined) {   // dòng mới: chèn đúng vị trí
+          let j = i + 1; while (j < val.length && old[j] === undefined) j++;
+          const prev = i ? old[i - 1] : undefined, next = old[j];
+          old[i] = prev === undefined ? (next === undefined ? i : next - (j - i)) : next === undefined ? prev + 1 : prev + (next - prev) / (j - i + 1);
+        }
+        out[keys[i]] = { c, o: old[i], v };
+      });
+    }
+    return out;
+  }
+  const changed = (k, e) => !shadow[k] || !same(JSON.parse(shadow[k]).v, e.v);
+
+  /* ---------- Kết nối ---------- */
+  async function auth() {
+    if (token && Date.now() < token.until) return token.id;
+    const r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + FB.apiKey, { method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(localStorage.getItem(RT)) });
+    if (!r.ok) throw new Error('Phiên Firebase hết hạn, hãy tắt rồi bật lại đồng bộ tức thời');
+    token = { id: (await r.json()).id_token, until: Date.now() + 50 * 60000 };
+    return token.id;
+  }
+  const url = k => `${FB.databaseURL}/nkhwms/live${k ? '/' + k : ''}.json`;
+  async function patch(obj) {
+    const list = Object.entries(obj);
+    for (let i = 0; i < list.length; i += 500) {
+      const r = await fetch(url() + '?auth=' + await auth(), { method: 'PATCH', body: J(Object.fromEntries(list.slice(i, i + 500))) });
+      if (!r.ok) throw new Error('Firebase trả lỗi ' + r.status);
+    }
+  }
+  /* Ghi có điều kiện (ETag): hai máy sửa cùng 1 dòng thì trộn rồi ghi lại, không đè nhau */
+  async function put(k, mine) {
+    const base = shadow[k] ? JSON.parse(shadow[k]) : undefined;
+    for (let i = 0; i < 8; i++) {
+      const u = url(k) + '?auth=' + await auth();
+      const g = await fetch(u, { headers: { 'X-Firebase-ETag': 'true' }, cache: 'no-store' });
+      if (!g.ok) throw new Error('Firebase trả lỗi ' + g.status);
+      const text = await g.json(), theirs = text ? JSON.parse(text) : undefined;
+      let next = mine;
+      if (mine && theirs && base) next = { ...mine, v: merge(base.v, mine.v, theirs.v) };
+      if (!mine && theirs && base && !same(theirs.v, base.v)) next = theirs;   // máy khác vừa sửa: không xóa
+      if (mine && !theirs && base) next = null;                               // máy khác vừa xóa
+      const p = await fetch(u, { method: 'PUT', headers: { 'if-match': g.headers.get('ETag') }, body: J(next ? J(next) : null) });
+      if (p.status === 412) continue;
+      if (!p.ok) throw new Error('Firebase trả lỗi ' + p.status);
+      apply(k, next ? J(next) : null, mine);
+      return;
+    }
+    throw new Error('Dòng dữ liệu đang bị sửa liên tục');
+  }
+
+  /* Đưa 1 bản ghi (từ máy chủ) vào state. sent = bản máy này vừa gửi */
+  function apply(k, text, sent, cur) {
+    const before = shadow[k] ? JSON.parse(shadow[k]) : undefined;
+    const theirs = text ? JSON.parse(text) : undefined;
+    if (!before && !theirs) return;
+    const local = (cur || entries())[k], meta = theirs || before;
+    let v = theirs?.v;
+    const ref = sent !== undefined ? (sent || undefined) : before;   // phần máy này sửa thêm sau mốc này
+    if (local && theirs && ref && !same(local.v, ref.v)) v = merge(ref.v, local.v, theirs.v);
+    else if (sent === undefined && local && !before && !theirs) return;
+    if (text) shadow[k] = text; else delete shadow[k];
+    dirty = true;
+    if (local ? same(local.v, v) : v === undefined) return;
+    if (meta.w) { state[meta.c] = clone(v); return; }
+    const list = state[meta.c] || (state[meta.c] = []);
+    const i = local ? list.indexOf(local.v) : -1;
+    if (v === undefined) { if (i > -1) list.splice(i, 1); }
+    else if (i > -1) { const t = list[i]; Object.keys(t).forEach(x => { if (!(x in v)) delete t[x]; }); Object.assign(t, clone(v)); }
+    else {
+      let at = list.findIndex(r => { const s = shadow[enc(meta.c + '|' + r.id)]; return s && JSON.parse(s).o > theirs.o; });
+      list.splice(at < 0 ? list.length : at, 0, clone(v));
+    }
+  }
+
+  const editing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  let needDraw = false;
+  function draw() { if (needDraw && !editing()) { needDraw = false; renderBadgesAndKPI(); renderCurrentTab(); } }
+  async function store() {
+    if (!dirty) return; dirty = false;
+    await idbPutState(state);
+    await kv('readwrite', s => s.put(shadow, 'shadow'));
+    if (window.BroadcastChannel) { const c = new BroadcastChannel('nkh_wms_sync'); c.postMessage('saved'); c.close(); }
+  }
+  function kv(mode, fn) {
+    return new Promise((res, rej) => {
+      const o = indexedDB.open('ProWMS_Live', 1);
+      o.onupgradeneeded = () => o.result.createObjectStore('kv');
+      o.onsuccess = () => { const tx = o.result.transaction('kv', mode), r = fn(tx.objectStore('kv'));
+        tx.oncomplete = () => { o.result.close(); res(r.result); }; tx.onerror = () => rej(tx.error); };
+      o.onerror = () => rej(o.error);
+    });
+  }
+
+  /* Gửi phần máy này đã thay đổi */
+  async function flush() {
+    if (!on() || !getSessionUser()) return;
+    const cur = entries(), fresh = {}, edits = [];
+    for (const [k, e] of Object.entries(cur)) if (changed(k, e)) shadow[k] ? edits.push([k, e]) : fresh[k] = J(e);
+    Object.keys(shadow).forEach(k => { if (!cur[k]) edits.push([k, null]); });
+    if (Object.keys(fresh).length) { await patch(fresh); Object.assign(shadow, fresh); dirty = true; }
+    for (const [k, e] of edits) await put(k, clone(e));
+    if (edits.length) { needDraw = true; draw(); }
+    await store(); warned = '';
+  }
+
+  /* Nhận thay đổi từ máy khác (tức thời) */
+  function receive(ev) {
+    const { path, data } = JSON.parse(ev.data);
+    q(async () => {
+      let list;
+      if (path === '/' && ev.type === 'put') { if (!data) return; list = [...new Set([...Object.keys(shadow), ...Object.keys(data)])].map(k => [k, data[k] || null]); }
+      else list = path === '/' ? Object.entries(data || {}) : [[path.slice(1), data]];
+      list = list.filter(([k, t]) => (shadow[k] || null) !== t);
+      if (!list.length) return;
+      const cur = entries();
+      for (const [k, t] of list) apply(k, t, undefined, cur);
+      needDraw = true; draw(); await store();
+    });
+  }
+  function listen() {
+    es?.close();
+    es = new EventSource(url());
+    es.addEventListener('put', receive);
+    es.addEventListener('patch', receive);
+  }
+  function start() {   // chỉ 1 tab trên mỗi trình duyệt giữ kết nối, tab khác nhận qua đồng bộ tab sẵn có
+    const run = async () => {
+      shadow = await kv('readonly', s => s.get('shadow')) || {};
+      state = await idbGetState();
+      listen();
+      setInterval(() => { q(async () => { await flush(); }); draw(); }, 2000);
+      await new Promise(() => {});
+    };
+    navigator.locks ? navigator.locks.request('wmsLive', run) : run();
+  }
+
+  async function enable() {
+    const password = prompt('Mật khẩu Firebase (để đồng bộ tức thời):');
+    if (!password) return;
+    const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + FB.apiKey, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: J({ email: FB.email, password, returnSecureToken: true }) });
+    if (!r.ok) return alert('Sai mật khẩu');
+    localStorage.setItem(RT, (await r.json()).refreshToken);
+    const g = await fetch(url(), { cache: 'no-store' });
+    if (!g.ok) throw new Error('Firebase trả lỗi ' + g.status);
+    const remote = await g.json();
+    if (!remote) {
+      if (!confirm('Chưa có dữ liệu đồng bộ. Lấy dữ liệu MÁY NÀY làm dữ liệu gốc cho tất cả máy?')) return;
+      shadow = {};
+      const all = Object.fromEntries(Object.entries(entries()).map(([k, e]) => [k, J(e)]));
+      await patch(all); shadow = all;
+    } else {
+      if (!confirm('Dữ liệu trên máy này sẽ được THAY bằng dữ liệu đang đồng bộ. Đã lưu file backup chưa? Tiếp tục?')) return;
+      shadow = remote;
+      const rows = Object.values(remote).map(t => JSON.parse(t)).sort((a, b) => a.o - b.o);
+      state = structuredClone(DEFAULT_DATA);
+      rows.forEach(e => { if (e.w) state[e.c] = e.v; else (state[e.c] || (state[e.c] = [])).push(e.v); });
+    }
+    dirty = true; await store();
+    localStorage.setItem(FLAG, '1');
+    location.reload();
+  }
+
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'cb-wide';
+  const label = () => btn.innerHTML = `<i class="fa-solid fa-bolt"></i> Đồng bộ tức thời: ${on() ? 'ĐANG BẬT' : 'TẮT'}`;
+  label();
+  document.querySelector('#cbModal .cb-body').prepend(btn);
+  btn.onclick = async e => {
+    e.stopPropagation();
+    if (on()) { if (confirm('Tắt đồng bộ tức thời trên máy này?')) { localStorage.removeItem(FLAG); location.reload(); } return; }
+    btn.disabled = true;
+    try { await enable(); } catch (err) { alert('Lỗi: ' + err.message); }
+    btn.disabled = false;
+  };
+
+  if (on()) {
+    const oSave = saveState;
+    saveState = function () { const r = oSave.apply(this, arguments); Promise.resolve(r).then(() => q(flush)); return r; };
+    start();
+  }
+})();
   </script>
   <!-- ===== Bổ sung: Thống kê mã Material trùng Description (tab Master data, chỉ đọc) ===== -->
   <style>
