@@ -11627,6 +11627,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   <script>
 (function () {
   const FB = window.NKH_FB, FLAG = 'wmsLive', RT = 'wmsLiveRT';
+  /* Mã băm ĐỒNG BỘ (wmsHash của app là async nên không dùng được ở đây) */
+  const syncHash = t => { let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
   let shadow = {}, chain = Promise.resolve(), es = null, token = null, dirty = false, warned = '';
   const on = () => !!localStorage.getItem(FLAG);
   const q = job => (chain = chain.then(job).catch(e => { console.warn('Đồng bộ tức thời:', e); if (warned !== e.message) showToast('Đồng bộ tức thời lỗi: ' + e.message, 'error'); warned = e.message; }));
@@ -11666,7 +11672,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     for (const [c, val] of Object.entries(state)) {
       if (!Array.isArray(val) || val.some(x => !isObj(x))) { out[enc(c)] = { c, w: 1, v: val }; continue; }
       const seen = {};
-      const keys = val.map(r => { let id = String(r.id || wmsHash(J(r))); seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += '#' + seen[id]; return enc(c + '|' + id); });
+      const keys = val.map(r => { let id = String(r.id || syncHash(J(r))); seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += '#' + seen[id]; return enc(c + '|' + id); });
       const old = keys.map(k => shadow[k] ? JSON.parse(shadow[k]).o : undefined);
       val.forEach((v, i) => {
         if (old[i] === undefined) {   // dòng mới: chèn đúng vị trí
@@ -11747,14 +11753,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const PART = 4 * 1024 * 1024;
   let docsKnown = [], docsRemote = null, histSeen = new Set(), histFrom = 0, histLast = '', xchain = Promise.resolve();
   const xq = job => (xchain = xchain.then(job).catch(e => { console.warn('Đồng bộ chứng từ/lịch sử:', e); if (warned !== e.message) showToast('Đồng bộ chứng từ/lịch sử lỗi: ' + e.message, 'error'); warned = e.message; }));
+  let hchain = Promise.resolve();
+  const hq = job => (hchain = hchain.then(job).catch(e => { console.warn('Đồng bộ lịch sử:', e); if (warned !== e.message) showToast('Đồng bộ lịch sử lỗi: ' + e.message, 'error'); warned = e.message; }));
   const node = p => `${FB.databaseURL}/nkhwms/${p}.json`;
-  async function send(p, method, body) {
+  async function send(p, method, body, signal = true) {
     const r = await fetch(node(p) + '?auth=' + await auth(), { method, body: body === undefined ? undefined : J(body) });
     if (!r.ok) throw new Error('Firebase trả lỗi ' + r.status);
     const top = p.split('/')[0];
-    if (top !== 'files') await patch({ ['_sig_' + top]: J(Date.now() + '_' + Math.random()) });
+    if (signal && top !== 'files') await patch({ ['_sig_' + top]: J(Date.now() + '_' + Math.random()) });
   }
-  const hashLog = ({ seq, u, ...e }) => String(wmsHash(J(sort(e))));
+  const hashLog = ({ seq, u, ...e }) => String(syncHash(J(sort(e))));
   const toUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
   const docIds = () => dcTx(['meta'], 'readonly', tx => tx.objectStore('meta').getAllKeys());
   const saveKnown = () => kv('readwrite', s => s.put(docsKnown, 'docs'));
@@ -11820,9 +11828,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     for (let i = 0; i < fresh.length; i += 500) {
       const group = fresh.slice(i, i + 500), body = {};
       group.forEach(e => { e.u = Date.now() + '_' + hashLog(e).replace(/[^A-Za-z0-9]/g, '') + '_' + e.seq; const { seq, ...rest } = e; body[e.u] = J(rest); });
-      await send('hist', 'PATCH', body);
+      await send('hist', 'PATCH', body, false);
       await histWrite(group, 'put');
     }
+    if (fresh.length) await patch({ _sig_hist: J(fresh.length <= 200
+      ? { id: fresh[0].u, rows: Object.fromEntries(fresh.map(({ seq, ...e }) => [e.u, J(e)])) }
+      : { id: fresh[0].u }) });
     rows.forEach(e => histSeen.add(hashLog(e)));
     histFrom = rows[rows.length - 1].seq;
   }
@@ -11835,17 +11846,25 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (k > histLast) histLast = k;
       if (!histSeen.has(h)) { histSeen.add(h); add.push(e); }
     });
-    if (add.length) await histWrite(add, 'add');
-    await kv('readwrite', s => s.put(histLast, 'hist'));
+    if (add.length) {
+      await histWrite(add, 'add');
+      if (document.getElementById('ivhModal')?.classList.contains('open')) {
+        const db = await ivhDB(), req = db.transaction('logs').objectStore('logs').getAll();
+        await new Promise((res, rej) => { req.onsuccess = res; req.onerror = () => rej(req.error); });
+        ivhAll = req.result.reverse().sort((a, b) => (b.at > a.at) - (b.at < a.at));
+        ivhBuildGroups(); ivhRender();
+      }
+    }
+    await kv('readwrite', s => s.put(histLast, 'hist2'));
   }
 
   const followers = {};
   function follow(url, job) { followers[url.split('/nkhwms/')[1].split('.json')[0]] = { url, job }; }
   function refresh(name) {   // đọc lại 1 nhánh khi có tín hiệu thay đổi
     const f = followers[name];
-    if (f) xq(async () => {
+    if (f) (name === 'hist' ? hq : xq)(async () => {
       let u = f.url;
-      if (name === 'hist') u += '?orderBy=%22%24key%22' + (histLast ? '&startAt=%22' + (parseInt(histLast, 10) - 86400000) + '%22' : '');
+      if (name === 'hist') u += '?orderBy=%22%24key%22' + (histLast ? '&startAt=%22' + (parseInt(histLast, 10) - 3600000) + '%22' : '');
       const r = await fetch(u, { cache: 'no-store' });
       if (!r.ok) throw new Error('Firebase trả lỗi ' + r.status);
       await f.job(Object.entries(await r.json() || {}), true);
@@ -11913,7 +11932,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     async () => {
       const out = {};
       for (const r of await trashAll()) {
-        if (!r.u) { const { id, ...e } = r; r.u = (r.at || 0) + '_' + String(wmsHash(J(sort(e)))).replace(/[^A-Za-z0-9]/g, ''); await trashTx('readwrite', s => s.put(r)); }
+        if (!r.u) { const { id, ...e } = r; r.u = (r.at || 0) + '_' + String(syncHash(J(sort(e)))).replace(/[^A-Za-z0-9]/g, ''); await trashTx('readwrite', s => s.put(r)); }
         const { id, ...rest } = r; out[r.u] = rest;
       }
       return out;
@@ -11935,18 +11954,22 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   async function startExtra() {
     for (const c of others) await c.start();
     docsKnown = await kv('readonly', s => s.get('docs')) || [];
-    histLast = await kv('readonly', s => s.get('hist')) || '';
+    histLast = await kv('readonly', s => s.get('hist2')) || '';
     follow(node('docm'), async (items, first) => {
       if (first) docsRemote = Object.fromEntries(items);
       else items.forEach(([id, t]) => { if (docsRemote) docsRemote[id] = t; });
       for (const [id, t] of items) await docPull(id, t);
     });
     follow(node('hist'), histPull);
+    const oWrite = ivhWrite;   // có dòng lịch sử mới thì gửi ngay
+    ivhWrite = async function () { const r = await oWrite.apply(this, arguments); hq(histFlush); return r; };
+    let hbusy = false;
+    setInterval(() => { if (hbusy || !getSessionUser()) return; hbusy = true; hq(histFlush).then(() => hbusy = false); }, 3000);
     let busy = false;
     setInterval(() => {
       if (busy || !getSessionUser()) return;
       busy = true;
-      xq(async () => { await histFlush(); await docFlush(); for (const c of others) await c.flush(); warned = ''; }).then(() => busy = false);
+      xq(async () => { await docFlush(); for (const c of others) await c.flush(); warned = ''; }).then(() => busy = false);
     }, 3000);
   }
 
@@ -11985,7 +12008,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function receive(ev) {
     const { path, data } = JSON.parse(ev.data);
     if (path === '/' && ev.type === 'put') Object.keys(followers).forEach(refresh);
-    else (path === '/' ? Object.keys(data || {}) : [path.slice(1)]).forEach(k => { if (k.startsWith('_sig_')) refresh(k.slice(5)); });
+    else (path === '/' ? Object.keys(data || {}) : [path.slice(1)]).forEach(k => {
+      if (!k.startsWith('_sig_')) return;
+      const t = path === '/' ? data[k] : data, rows = k === '_sig_hist' && t && JSON.parse(t).rows;
+      if (rows) hq(() => histPull(Object.entries(rows))); else refresh(k.slice(5));
+    });
     q(async () => {
       let list;
       if (path === '/' && ev.type === 'put') { if (!data) return; list = [...new Set([...Object.keys(shadow), ...Object.keys(data)])].map(k => [k, data[k] || null]); }
