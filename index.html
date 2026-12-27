@@ -8214,7 +8214,7 @@
         const db = await ivhDB();
         const req = db.transaction('logs').objectStore('logs').getAll();
         await new Promise((res, rej) => { req.onsuccess = res; req.onerror = () => rej(req.error); });
-        ivhAll = req.result.reverse();
+        ivhAll = req.result.reverse().sort((a, b) => (b.at > a.at) - (b.at < a.at));
         ivhBuildGroups();
         ivhPage = 1;
         document.getElementById('ivhQ').value = searchQuery;
@@ -11743,6 +11743,210 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
   }
 
+  /* ===== Đồng bộ file chứng từ + lịch sử Inventory ===== */
+  const PART = 4 * 1024 * 1024;
+  let docsKnown = [], docsRemote = null, histSeen = new Set(), histFrom = 0, histLast = '', xchain = Promise.resolve();
+  const xq = job => (xchain = xchain.then(job).catch(e => { console.warn('Đồng bộ chứng từ/lịch sử:', e); if (warned !== e.message) showToast('Đồng bộ chứng từ/lịch sử lỗi: ' + e.message, 'error'); warned = e.message; }));
+  const node = p => `${FB.databaseURL}/nkhwms/${p}.json`;
+  async function send(p, method, body) {
+    const r = await fetch(node(p) + '?auth=' + await auth(), { method, body: body === undefined ? undefined : J(body) });
+    if (!r.ok) throw new Error('Firebase trả lỗi ' + r.status);
+  }
+  const hashLog = ({ seq, u, ...e }) => String(wmsHash(J(sort(e))));
+  const toUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+  const docIds = () => dcTx(['meta'], 'readonly', tx => tx.objectStore('meta').getAllKeys());
+  const saveKnown = () => kv('readwrite', s => s.put(docsKnown, 'docs'));
+  async function redraw() { await dcLoad(); needDraw = true; draw(); }
+
+  async function docFlush() {
+    if (!docsRemote) return;   // chờ danh sách trên máy chủ trước
+    const local = await docIds();
+    for (const id of local) {
+      if (docsKnown.includes(id)) continue;
+      if (docsRemote[id] === 'x') { await docRemove(id); continue; }
+      if (!docsRemote[id]) {
+        const meta = await dcTx(['meta'], 'readonly', tx => tx.objectStore('meta').get(id));
+        const rec = await dcGetBlob(id);
+        if (!meta || !rec) continue;
+        const data = await toUrl(rec.blob), n = Math.ceil(data.length / PART);
+        for (let i = 0; i < n; i++) await send(`files/${id}/p${i}`, 'PUT', data.slice(i * PART, (i + 1) * PART));
+        docsRemote[id] = J({ meta, n });
+        await send('docm/' + id, 'PUT', docsRemote[id]);
+      }
+      docsKnown.push(id); await saveKnown();
+    }
+    for (const id of [...docsKnown]) if (!local.includes(id)) {   // máy này vừa xóa
+      await send('docm/' + id, 'PUT', 'x'); await send('files/' + id, 'DELETE');
+      docsRemote[id] = 'x';
+      docsKnown = docsKnown.filter(x => x !== id); await saveKnown();
+    }
+  }
+  async function docRemove(id) {
+    await dcTx(['meta', 'blobs'], 'readwrite', tx => { tx.objectStore('meta').delete(id); tx.objectStore('blobs').delete(id); });
+    docsKnown = docsKnown.filter(x => x !== id); await saveKnown(); await redraw();
+  }
+  async function docPull(id, text) {
+    const local = await docIds();
+    if (text === 'x') { if (local.includes(id)) await docRemove(id); return; }
+    if (!text || local.includes(id) || docsKnown.includes(id)) return;
+    const { meta, n } = JSON.parse(text);
+    let data = '';
+    for (let i = 0; i < n; i++) {
+      const r = await fetch(node(`files/${id}/p${i}`), { cache: 'no-store' }), part = r.ok && await r.json();
+      if (!part) throw new Error('Chưa tải được file ' + meta.name);
+      data += part;
+    }
+    const blob = await (await fetch(data)).blob();
+    await dcTx(['meta', 'blobs'], 'readwrite', tx => { tx.objectStore('meta').put(meta); tx.objectStore('blobs').put({ id, blob }); });
+    docsKnown.push(id); await saveKnown(); await redraw();
+  }
+
+  async function histRead() {
+    const db = await ivhDB();
+    const req = db.transaction('logs').objectStore('logs').getAll(IDBKeyRange.lowerBound(histFrom, true));
+    return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+  }
+  async function histWrite(list, method) {
+    const db = await ivhDB(), tx = db.transaction('logs', 'readwrite');
+    list.forEach(e => tx.objectStore('logs')[method](e));
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  }
+  async function histFlush() {
+    const rows = await histRead();
+    if (!rows.length) return;
+    const fresh = rows.filter(e => !e.u);
+    for (let i = 0; i < fresh.length; i += 500) {
+      const group = fresh.slice(i, i + 500), body = {};
+      group.forEach(e => { e.u = Date.now() + '_' + hashLog(e).replace(/[^A-Za-z0-9]/g, '') + '_' + e.seq; const { seq, ...rest } = e; body[e.u] = J(rest); });
+      await send('hist', 'PATCH', body);
+      await histWrite(group, 'put');
+    }
+    rows.forEach(e => histSeen.add(hashLog(e)));
+    histFrom = rows[rows.length - 1].seq;
+  }
+  async function histPull(items) {
+    await histFlush();
+    const add = [];
+    items.sort((a, b) => a[0] < b[0] ? -1 : 1).forEach(([k, text]) => {
+      if (!text) return;
+      const e = JSON.parse(text), h = hashLog(e);
+      if (k > histLast) histLast = k;
+      if (!histSeen.has(h)) { histSeen.add(h); add.push(e); }
+    });
+    if (add.length) await histWrite(add, 'add');
+    await kv('readwrite', s => s.put(histLast, 'hist'));
+  }
+
+  function follow(url, job) {
+    const src = new EventSource(url);
+    const got = ev => {
+      const { path, data } = JSON.parse(ev.data);
+      const items = path === '/' ? Object.entries(data || {}) : [[path.slice(1), data]];
+      xq(() => job(items, path === '/' && ev.type === 'put'));
+    };
+    src.addEventListener('put', got);
+    src.addEventListener('patch', got);
+  }
+  /* ===== Đồng bộ kiểm kê + thùng rác + ghi chú ===== */
+  const COLS = ['kiemke', 'trash', 'notes'];
+  function collection(name, get, set, redrawIt) {
+    let remote = null, shadow = {};
+    const text = v => J(sort(v));
+    const save = () => kv('readwrite', s => s.put(shadow, 'x_' + name));
+    async function pull(k, local) {
+      const t = remote[k];
+      if (!t || t === shadow[k]) return false;
+      if (t === 'x') { if (!(k in local) && !(k in shadow)) return false; if (await set(k, null) === false) return false; delete shadow[k]; }
+      else { if (await set(k, JSON.parse(t)) === false) return false; shadow[k] = t; }
+      return true;
+    }
+    async function flush() {
+      if (!remote) return;
+      let local = await get(shadow), n = 0;
+      for (const k of Object.keys(remote)) if (remote[k] !== 'x' && remote[k] !== shadow[k] && (!(k in local) || text(local[k]) === shadow[k]) && !(k in shadow && !(k in local))) n += await pull(k, local);
+      local = await get(shadow);
+      for (const k of Object.keys(local)) {
+        const t = text(local[k]);
+        if (t === shadow[k]) continue;
+        await send(`${name}/${k}`, 'PUT', t);
+        remote[k] = shadow[k] = t; await save();
+      }
+      for (const k of Object.keys(shadow)) if (!(k in local)) {   // máy này vừa xóa
+        await send(`${name}/${k}`, 'PUT', 'x');
+        remote[k] = 'x'; delete shadow[k]; await save();
+      }
+      if (n) { await save(); await redrawIt(); }
+    }
+    return { flush, async start() {
+      shadow = await kv('readonly', s => s.get('x_' + name)) || {};
+      follow(node(name), async (items, first) => {
+        if (first) remote = {};
+        if (!remote) return;
+        let n = 0;
+        for (const [k, t] of items) { remote[k] = t; n += await pull(k, await get(shadow)); }
+        if (n) { await save(); await redrawIt(); }
+      });
+    } };
+  }
+
+  /* Kiểm kê: 1 khối, lần lưu sau cùng được giữ */
+  const skSync = collection('kiemke',
+    async sh => { const v = await skGet(); return v && (v.at || sh.data) ? { data: v } : {}; },
+    async (k, v) => { skData = v || { rows: [], file: '', at: '' }; skLoaded = true; await skPut(skData); },
+    async () => { needDraw = true; draw(); });
+
+  /* Thùng rác */
+  const trashTx = (mode, fn) => new Promise((res, rej) => {
+    const o = indexedDB.open('ProWMS_Trash', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('t', { keyPath: 'id', autoIncrement: true });
+    o.onsuccess = () => { const tx = o.result.transaction('t', mode), r = fn(tx.objectStore('t'));
+      tx.oncomplete = () => { o.result.close(); res(r && r.result); }; tx.onerror = () => rej(tx.error); };
+    o.onerror = () => rej(o.error);
+  });
+  const trashAll = () => trashTx('readonly', s => s.getAll());
+  const trashSync = collection('trash',
+    async () => {
+      const out = {};
+      for (const r of await trashAll()) {
+        if (!r.u) { const { id, ...e } = r; r.u = (r.at || 0) + '_' + String(wmsHash(J(sort(e)))).replace(/[^A-Za-z0-9]/g, ''); await trashTx('readwrite', s => s.put(r)); }
+        const { id, ...rest } = r; out[r.u] = rest;
+      }
+      return out;
+    },
+    async (k, v) => {
+      const old = (await trashAll()).filter(r => r.u === k);
+      await trashTx('readwrite', s => { old.slice(v ? 1 : 0).forEach(r => s.delete(r.id)); if (v) s.put(old[0] ? { ...v, id: old[0].id } : v); });
+    },
+    async () => window.macTrashRender?.());
+
+  /* Ghi chú: đồng bộ từng ghi chú */
+  const noteList = () => { try { return JSON.parse(localStorage.getItem('wms_mac_notes_v1')) || []; } catch (e) { return []; } };
+  const noteSync = collection('notes',
+    async sh => Object.fromEntries(noteList().filter(n => (n.text || '').trim() || sh['n' + n.id]).map(n => ['n' + n.id, n])),
+    async (k, v) => window.macNotesSync?.(+k.slice(1), v),
+    async () => {});
+  const others = [skSync, trashSync, noteSync];
+
+  async function startExtra() {
+    for (const c of others) await c.start();
+    docsKnown = await kv('readonly', s => s.get('docs')) || [];
+    histLast = await kv('readonly', s => s.get('hist')) || '';
+    follow(node('docm'), async (items, first) => {
+      if (first) docsRemote = Object.fromEntries(items);
+      else items.forEach(([id, t]) => { if (docsRemote) docsRemote[id] = t; });
+      for (const [id, t] of items) await docPull(id, t);
+    });
+    // chỉ tải lịch sử mới (lùi 1 ngày phòng đồng hồ các máy lệch nhau)
+    const since = histLast ? '&startAt=%22' + (parseInt(histLast, 10) - 86400000) + '%22' : '';
+    follow(node('hist') + '?orderBy=%22%24key%22' + since, histPull);
+    let busy = false;
+    setInterval(() => {
+      if (busy || !getSessionUser()) return;
+      busy = true;
+      xq(async () => { await histFlush(); await docFlush(); for (const c of others) await c.flush(); warned = ''; }).then(() => busy = false);
+    }, 3000);
+  }
+
   const editing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   let needDraw = false;
   function draw() { if (needDraw && !editing()) { needDraw = false; renderBadgesAndKPI(); renderCurrentTab(); } }
@@ -11799,6 +12003,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       shadow = await kv('readonly', s => s.get('shadow')) || {};
       state = await idbGetState();
       listen();
+      await startExtra();
       setInterval(() => { q(async () => { await flush(); }); draw(); }, 2000);
       await new Promise(() => {});
     };
@@ -11828,6 +12033,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       rows.forEach(e => { if (e.w) state[e.c] = e.v; else (state[e.c] || (state[e.c] = [])).push(e.v); });
     }
     dirty = true; await store();
+    await kv('readwrite', s => s.put([], 'docs'));
+    for (const n of COLS) await kv('readwrite', s => s.put({}, 'x_' + n));
     localStorage.setItem(FLAG, '1');
     location.reload();
   }
@@ -12871,6 +13078,17 @@ function macBadge(btn, n) {
     }
   });
 
+  // Đồng bộ: nhận ghi chú từ máy khác (hoãn nếu đang gõ đúng ghi chú đó)
+  window.macNotesSync = (id, n) => {
+    const openId = notes[cur].id;
+    if (id === openId && document.activeElement === area) return false;
+    const i = notes.findIndex(x => x.id === id);
+    if (n) { if (i < 0) notes.unshift(n); else notes[i] = n; }
+    else if (i > -1) notes.splice(i, 1);
+    if (!notes.length) notes = [blank()];
+    cur = Math.max(0, notes.findIndex(x => x.id === openId));
+    render(); save();
+  };
   window.macNotesRestore = (n, i) => {
     if (notes.length === 1 && !notes[0].text) notes = [];
     cur = Math.min(i, notes.length); notes.splice(cur, 0, n); render(); save();
@@ -13013,7 +13231,8 @@ function macBadge(btn, n) {
 
   const name = x => !obj(x) ? String(x) : [x.material, x.Material, x.code, x.docNo, x.doNo, x.containerNo, x.description].filter(Boolean).slice(0, 3).join(' · ') || 'Dữ liệu';
 
-  async function render() {
+  window.macTrashRender = () => render();
+    async function render() {
     const all = (await run('readonly', s => s.getAll())).reverse();
     list.replaceChildren(...all.map(rec => {
       const li = document.createElement('li'), text = document.createElement('span'), info = document.createElement('small');
