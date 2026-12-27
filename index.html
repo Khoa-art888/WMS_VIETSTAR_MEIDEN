@@ -11833,8 +11833,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   const btn = document.createElement('button');
-  btn.type = 'button'; btn.className = 'cb-wide';
-  const label = () => btn.innerHTML = `<i class="fa-solid fa-bolt"></i> Đồng bộ tức thời: ${on() ? 'ĐANG BẬT' : 'TẮT'}`;
+  btn.type = 'button'; btn.className = 'cb-wide cb-switch'; btn.dataset.cb = 'live'; btn.setAttribute('role', 'switch');
+  const label = () => {
+    btn.setAttribute('aria-checked', String(on()));
+    btn.innerHTML = `<i class="fa-solid fa-bolt"></i><span>Đồng bộ tức thời<small>${on() ? 'Đang bật – các máy thấy ngay' : 'Nhiều máy cùng thao tác'}</small></span><span class="cb-knob"></span>`;
+    document.getElementById('cbModal').toggleAttribute('data-live', on());
+  };
   label();
   document.querySelector('#cbModal .cb-body').prepend(btn);
   btn.onclick = async e => {
@@ -15096,6 +15100,12 @@ function macBadge(btn, n) {
 <!-- ===== Xanh dương macOS: icon thư mục + thanh tiến trình (chỉ CSS) ===== -->
 <style id="macBlue">
   #cbModal .cb-box [data-cb="open"] > :is(i, svg) { background: linear-gradient(180deg, #5ac8fa, #007aff); }
+  #cbModal .cb-box .cb-body > [data-cb="live"] { justify-content: flex-start; border-radius: 18px 18px 0 0; }
+  #cbModal .cb-box .cb-body > [data-cb="push"] { border-radius: 0; }
+  #cbModal .cb-box [data-cb="live"] > .cb-knob { margin-left: auto; }
+  #cbModal .cb-box [data-cb="live"] > :is(i, svg) { background: linear-gradient(160deg, #c4b5fd, #7c3aed); }
+  #cbModal[data-live] .cb-box .cb-body > :is([data-cb="pull"], [data-cb="auto"], [data-cb="open"]) { opacity: .45; }
+  #cbModal[data-live] .cb-box [data-cb="auto"] .cb-knob { background: #cbd5e1; }
   #cbModal .cb-box .cb-bar span { background: linear-gradient(180deg, #4db2ff, #007aff); box-shadow: 0 0 10px rgba(0,122,255,.6); }
   #cpErr.lg-busy, #pmErr.lg-busy, #pwmOverlay #pwmErr.lg-busy { filter: drop-shadow(0 0 6px rgba(0,122,255,.8)); }
   .lg-busy::before { background: linear-gradient(90deg, transparent, #5ac8fa 30%, #007aff 65%, transparent) no-repeat, rgba(255,255,255,.14); background-size: 55% 100%, auto; }
