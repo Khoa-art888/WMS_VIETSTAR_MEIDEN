@@ -3871,7 +3871,8 @@
           exportedAt: exportedAt.toISOString(),
           doNo,
           lines,
-          shortages: g.shortages
+          shortages: g.shortages,
+          createdBy: (u => u ? (u.name || u.username) : '')(getSessionUser())
         };
         state.outboundOrders.unshift(order);
         openOrderDates.add(dateKeyOf(order.exportedAt));
@@ -4034,7 +4035,7 @@
               const open = expandedOrderId === o.id;
               return `
                 <tr data-oid="${o.id}">
-                  <td>${isOrderShort(o) ? `<i class="fa-solid fa-triangle-exclamation ord-short-ico" title="Đơn đang pick thiếu"></i> ` : ''}<span class="code-badge">${escapeHtml(o.code)}</span>${isOrderShort(o) ? `<span class="ord-short-tag">THIẾU</span>` : ''}${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: ${peDoLink(o.doNo)}</div>` : ''}${doProgressHtml(o)}</td>
+                  <td>${isOrderShort(o) ? `<i class="fa-solid fa-triangle-exclamation ord-short-ico" title="Đơn đang pick thiếu"></i> ` : ''}<span class="code-badge">${escapeHtml(o.code)}</span>${isOrderShort(o) ? `<span class="ord-short-tag">THIẾU</span>` : ''}<div style="font-size:12px;margin-top:3px;color:#6e6e73"><i class="fa-solid fa-user"></i> Người tạo: <b>${escapeHtml(o.createdBy || '—')}</b></div>${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: ${peDoLink(o.doNo)}</div>` : ''}${doProgressHtml(o)}</td>
                   <td>${escapeHtml(fmtDateTime(o.exportedAt))}</td>
                   <td class="num" style="text-align:center">${o.lines.length}</td>
                   <td class="num" style="text-align:center">${total.toLocaleString()}</td>
@@ -7251,7 +7252,7 @@
     /* Mỗi dòng tin nhắn kèm icon tương ứng với icon của tag (Unplanned GI = hourglass, Outbound = xe tải...) */
     function hgmRow(tabKey, html) {
       const ic = (typeof TAB_META !== 'undefined' && TAB_META[tabKey] && TAB_META[tabKey].icon) || 'fa-bell';
-      return `<div class="hgm-row"><div class="hgm-ico"><i class="fa-solid ${ic}"></i></div>${html}</div>`;
+      return `<div class="hgm-row" data-tab="${tabKey}">${html}</div>`;
     }
 
     function hgMsgRender(allowRing = true) {
@@ -7297,13 +7298,15 @@
       win.classList.toggle('open', hgMsgOpen);
       win.innerHTML = `
         <div class="hgm-head">
-          <div class="hgm-avatar"><i class="fa-solid fa-warehouse"></i></div>
-          <div class="hgm-name">NKH WMS</div>
-          <button type="button" class="hgm-hbtn" onclick="hgmToggleColors()" title="Đổi màu" aria-label="Đổi màu"><i class="fa-solid fa-palette"></i></button>
-          <button type="button" class="hgm-hbtn" onclick="hgMsgMute()" title="${hgMsgMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}" aria-label="${hgMsgMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}"><i class="fa-solid ${hgMsgMuted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i></button>
-          <button type="button" class="hgm-hbtn" onclick="hgMsgClose()" title="Thu nhỏ" aria-label="Thu nhỏ"><i class="fa-solid fa-minus"></i></button>
+          <button type="button" class="hgm-hbtn hgm-r" onclick="hgMsgClose()" title="Đóng" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button>
+          <button type="button" class="hgm-hbtn hgm-y" onclick="hgMsgMute()" title="${hgMsgMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}" aria-label="${hgMsgMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}"><i class="fa-solid ${hgMsgMuted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i></button>
+          <button type="button" class="hgm-hbtn hgm-g" onclick="hgmToggleColors()" title="Đổi màu" aria-label="Đổi màu"><i class="fa-solid fa-palette"></i></button>
         </div>
-        ${hgmColorOpen ? `<div class="hgm-colors"><label class="hgm-theme"><b>Đổi tất cả theo 1 màu</b><input type="color" id="hgmThemePick" value="${hgmColorVals['--hgm-theme'] || '#0866ff'}" oninput="hgmSetTheme(this.value)"></label>${HGM_COLORS.map(([k, label, def]) => `<label>${label}<input type="color" data-k="${k}" value="${hgmColorVals[k] || def}" oninput="hgmSetColor('${k}', this.value)"></label>`).join('')}<button type="button" class="hgm-reset" onclick="hgmResetColors()">Khôi phục màu mặc định</button></div>` : ''}
+        ${hgmColorOpen ? `<div class="hgm-colors">
+          <div class="hgc-nav"><button type="button" class="hgc-back" onclick="hgmToggleColors()">‹ Thông báo</button><b>Màu sắc</b><button type="button" class="hgm-reset" onclick="hgmResetColors()" title="Khôi phục màu mặc định" aria-label="Khôi phục màu mặc định"><i class="fa-solid fa-rotate-left"></i></button></div>
+          <div class="hgc-card"><div class="hgc-accents">${[['#0a84ff','Xanh dương'],['#af52de','Tím'],['#ff2d55','Hồng'],['#ff3b30','Đỏ'],['#ff9500','Cam'],['#34c759','Xanh lá'],['#8e8e93','Xám']].map(([c, n]) => `<button type="button" class="hgc-sw${hgmColorVals['--hgm-theme'] === c ? ' on' : ''}" style="--c:${c}" title="${n}" aria-label="${n}" onclick="hgmSetTheme('${c}'); hgMsgRender(false)"></button>`).join('')}</div>
+            <label class="hgm-theme">Màu tự chọn<input type="color" id="hgmThemePick" value="${hgmColorVals['--hgm-theme'] || '#0866ff'}" oninput="hgmSetTheme(this.value)"></label></div>
+          ${[['Cửa sổ', 0, 2], ['Tin nhắn', 2, 8], ['Nút và biểu tượng', 8]].map(([t, from, to]) => `<div class="hgc-title">${t}</div><div class="hgc-card">${HGM_COLORS.slice(from, to).map(([k, label, def]) => `<label>${label}<input type="color" data-k="${k}" value="${hgmColorVals[k] || def}" oninput="hgmSetColor('${k}', this.value)"></label>`).join('')}</div>`).join('')}</div>` : ''}
         <div class="hgm-msgs">${msgs.join('')}</div>`;
       hgMsgPlace();
 
@@ -12845,6 +12848,35 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   new MutationObserver(addButton).observe(title, { childList: true });
   addButton();
 
+  /* [Mới] Nút đỏ (đóng tag) và xanh (phóng to) cho mọi tag */
+  const panel = title.closest('.panel');
+  const setMax = on => document.body.classList.toggle('dk-max', on);
+  function closeTag() {
+    setMax(false);
+    const i = opened.indexOf(currentTab);
+    if (i > -1) opened.splice(i, 1);
+    delete memory[currentTab];
+    document.body.classList.add('dk-min');
+    document.querySelector('.tabs-bar').classList.remove('tabs-focus');
+    document.querySelectorAll('.tabs-bar .tab-btn').forEach(b => { b.classList.remove('active'); b.removeAttribute('title'); });
+    render();
+  }
+  function addDots() {
+    const min = title.querySelector('#dkMin');
+    if (!min || title.querySelector('#dkClose')) return;
+    const make = (id, label, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = id; b.className = 'dk-dot'; b.title = label; b.setAttribute('aria-label', label); b.onclick = fn;
+      return b;
+    };
+    min.before(make('dkClose', 'Đóng tag', closeTag));
+    min.after(make('dkMax', 'Phóng to / thu lại', () => setMax(!document.body.classList.contains('dk-max'))));
+    min.addEventListener('click', () => setMax(false));
+    panel.classList.add('dk-panel');
+  }
+  new MutationObserver(addDots).observe(title, { childList: true });
+  addDots();
+
   /* Đăng xuất thì dọn Dock */
   const oldLogout = doLogout;
   doLogout = function () {
@@ -12859,6 +12891,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 })();
 </script>
 <!-- ===== Bổ sung: Nút (–) thu nhỏ cho mọi form có nút ✕ (chỉ thêm, KHÔNG đổi logic cũ) ===== -->
+<style id="dkDotsCss">
+  body .panel .panel-header #panelTitle .dk-dot { display: inline-grid; place-items: center; width: 13px; height: 13px; min-width: 13px; padding: 0; vertical-align: middle; border: .5px solid rgba(0,0,0,.18); border-radius: 50%; cursor: pointer; font: 700 10px/1 sans-serif; color: transparent; }
+  body .panel .panel-header #panelTitle #dkClose { background: #ff5f57; margin-right: 8px; }
+  body .panel .panel-header #panelTitle #dkMax { background: #28c840; margin-right: 12px; }
+  body .panel .panel-header #panelTitle #dkMin { margin-right: 8px; }
+  #dkClose::after { content: "×"; } #dkMax::after { content: "+"; }
+  body .panel .panel-header #panelTitle .dk-dot:hover { color: rgba(0,0,0,.6); }
+  body .panel .panel-header #panelTitle .dk-dot:focus-visible { outline: 3px solid rgba(0,122,255,.5); }
+  body.dk-max .panel.dk-panel { position: fixed !important; inset: 8px !important; z-index: 90; margin: 0 !important; max-width: none !important; width: auto !important; overflow: auto !important; background-color: #f6f8ff !important; transform: none !important; }
+  body.dk-max .panel.dk-panel .table-wrap { max-height: none !important; }
+</style>
 <style id="formMinCss">
   .mf-hide { display: none !important; }
   .mf-min.modal-close { margin-left: auto; margin-right: 10px; }
@@ -13332,6 +13375,31 @@ function macBadge(btn, n) {
   window.macTrash = { add };
   window.addEventListener('wms-synced', () => render().catch(console.error));
   render().catch(console.error);
+})();
+</script>
+<style id="mac-trash-lights">
+#macTrash header{gap:8px}
+#macTrash header b{margin-left:2px}
+#macTrash .th-y,#macTrash .th-g{width:13px;height:13px;flex:none;border:0;padding:0;border-radius:50%;cursor:pointer;background:#febc2e}
+#macTrash .th-g{background:#28c840}
+#macTrash header button:hover{filter:brightness(.92)}
+#macTrash.th-min:not(#_a) ul{display:none}
+#macTrash.th-min:not(#_a){height:auto!important}
+#macTrash.th-max:not(#_a):not(#_b){left:52px!important;top:8px!important;width:calc(100vw - 60px)!important;max-height:calc(100vh - 16px)!important;height:calc(100vh - 16px)}
+#macTrash.th-max ul{flex:1}
+</style>
+<script id="mac-trash-lights-js">
+(() => {
+  const win = document.getElementById('macTrash'), red = win && win.querySelector('header .x');
+  if (!red) return;
+  const make = (cls, title, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = cls; b.title = title; b.setAttribute('aria-label', title);
+    b.onclick = fn; return b;
+  };
+  const y = make('th-y', 'Thu gọn / mở ra', () => { win.classList.remove('th-max'); win.classList.toggle('th-min'); });
+  const g = make('th-g', 'Phóng to / thu lại', () => { win.classList.remove('th-min'); win.classList.toggle('th-max'); });
+  red.after(y, g);
 })();
 </script>
 <style id="mac-icons-css">
@@ -13928,7 +13996,7 @@ function macBadge(btn, n) {
 <script>
 (function () {
   const $ = id => document.getElementById(id);
-  const TABS = [['master','Master data'],['inventory','Inventory'],['stocktake','Kiểm kê'],['stockcard','Stock Card'],['outbound','Outbound'],['inbound','Inbound'],['inboundDocs','Chứng từ nhập'],['contSchedule','Lịch cont về'],['transfer','Transfer'],['putaway','Putaway'],['alert','Material Alert'],['hanging','Unplanned GI']];
+  const TABS = [['master','Master data'],['inventory','Inventory'],['stocktake','Kiểm kê'],['stockcard','Stock Card'],['adjust','Stock Adjustment'],['outbound','Outbound'],['inbound','Inbound'],['inboundDocs','Chứng từ nhập'],['contSchedule','Lịch cont về'],['transfer','Transfer'],['putaway','Putaway'],['alert','Material Alert'],['hanging','Unplanned GI']];
   const box = (t, k) => `<td><input type="checkbox" data-t="${t}" data-k="${k}" style="width:auto"></td>`;
   $('pmRows').innerHTML = TABS.map(([t, n]) => `<tr><td style="text-align:left">${n}</td>${box(t,'o')}${box(t,'e')}${box(t,'d')}</tr>`).join('');
   let pass = '', users = [];
@@ -14192,7 +14260,7 @@ function macBadge(btn, n) {
 <style id="pmTabHide"></style>
 <script>
 (function () {
-  const CHILD = { inventory: ['stocktake', 'stockcard'], inbound: ['inboundDocs', 'contSchedule'] };
+  const CHILD = { inventory: ['stocktake', 'stockcard', 'adjust'], inbound: ['inboundDocs', 'contSchedule'] };
   const ORDER = ['master', 'inventory', 'outbound', 'inbound', 'transfer', 'putaway', 'alert', 'hanging'];
   function hidden() {
     const u = getSessionUser(), set = new Set();
@@ -15724,6 +15792,170 @@ function macBadge(btn, n) {
   };
 })();
 </script>
+<!-- ===== Bổ sung: tag "Stock Adjustment" (menu Inventory, sau Stock Card). Không ghi vào tồn kho ===== -->
+<style>
+  #saModal textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d1d1d6; border-radius: 8px; font: inherit; resize: vertical; }
+  #tableBody input.sa-in { padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; background: #fff; color: #0f172a; }
+  #tableBody input.sa-in { width: 110px; text-align: right; }
+  #tableBody input.sa-in[data-f="uom"] { width: 70px; text-align: center; }
+  #tableBody input.sa-in[data-f="remark"] { width: 100%; min-width: 180px; text-align: left; }
+  #tableBody input.sa-in:disabled { opacity: .6; }
+  #tableBody td.sa-adj { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  /* Liquid glass, gọn */
+  #saModal .modal { width: min(380px, 94vw) !important; max-width: 380px !important; border-radius: 20px !important; overflow: hidden; border: 1px solid rgba(255,255,255,.9) !important;
+    background: linear-gradient(155deg, rgba(255,255,255,.82), rgba(214,232,255,.66) 55%, rgba(233,222,255,.7)) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(190%); backdrop-filter: blur(28px) saturate(190%);
+    box-shadow: inset 0 1px 1px #fff, inset 0 -12px 24px rgba(99,102,241,.10), 0 18px 48px rgba(30,64,175,.28) !important; }
+  #saModal .modal-header { position: relative; padding-right: 56px !important; background: rgba(255,255,255,.35) !important; border-color: rgba(255,255,255,.8) !important; }
+  #saModal #saOk { position: absolute !important; right: 12px; top: 50%; transform: translateY(-50%); width: 32px !important; height: 32px !important; padding: 0 !important; margin: 0 !important; display: grid; place-items: center; border-radius: 50% !important; cursor: pointer; font-size: 14px !important; color: #fff !important;
+    background: linear-gradient(180deg, #5eb0ff, #006ee6) !important; border: 0 !important; box-shadow: none !important; }
+  #saModal #saOk i { color: #fff !important; -webkit-text-fill-color: #fff; }
+  #saModal #saOk:focus-visible { outline: 3px solid rgba(0,122,255,.5); }
+  #saModal .modal-body { display: flex !important; flex-direction: column; gap: 8px; padding: 12px 14px !important; }
+  #saModal label { font-size: 12.5px; font-weight: 600; color: #334155; }
+  #saModal .sa-now { align-self: flex-start; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #1d4ed8; background: rgba(255,255,255,.6); border: 1px solid #fff; box-shadow: 0 2px 8px rgba(59,130,246,.2); font-variant-numeric: tabular-nums; }
+  #saModal textarea { border-radius: 12px; border: 1px solid rgba(147,197,253,.7); background: rgba(255,255,255,.65); box-shadow: inset 0 2px 6px rgba(30,64,175,.08); font-variant-numeric: tabular-nums; }
+  #saModal textarea:focus { outline: 0; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.3); }
+  #tableBody input.sa-in { height: 30px; border-radius: 999px; border: 1px solid rgba(255,255,255,.95); background: linear-gradient(180deg, rgba(255,255,255,.9), rgba(219,234,254,.55)); box-shadow: inset 0 1px 1px #fff, 0 0 0 1px rgba(147,197,253,.45), 0 3px 8px rgba(59,130,246,.14); }
+  #tableBody input.sa-in:focus { outline: 0; box-shadow: 0 0 0 3px rgba(59,130,246,.35); }
+  #tableBody input.sa-in[data-f="sap"], #tableBody input.sa-in[data-f="phy"] { width: 86px; }
+  #tableBody input.sa-in[data-f="uom"] { width: 60px; }
+  #tableBody input.sa-in[data-f="remark"] { min-width: 160px; }
+  #tableBody td.sa-time { white-space: nowrap; font-size: 12px; color: #64748b; font-variant-numeric: tabular-nums; }
+</style>
+<script>
+(function () {
+  const HEAD = ['Material', 'Material Description', 'Basic Mat.', 'UoM', 'SAP Stock', 'Physical Stock', 'Adjustment', 'Remarks'];
+  const KEY = 'wms_stock_adjustment_v1';
+  let data = {};
+  try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { showToast('Không lưu được dữ liệu trên máy này!', 'error'); } };
+  const canEdit = () => { const u = getSessionUser(); return !!u && (String(u.role).trim().toLowerCase() === 'admin' || String(u.perms || '').split(',').some(x => { const p = x.split(':'); return p[0] === 'adjust' && (p[1] || '').includes('e'); })); };
+  const num = v => { const t = String(v ?? '').replace(/[,\s]/g, ''); return t === '' || isNaN(t) ? null : Number(t); };
+  const diff = d => { const a = num(d.sap), b = num(d.phy); return a === null || b === null ? null : Number((b - a).toFixed(6)); };
+  const adjText = n => n === null ? '' : (n > 0 ? '+' : '') + n.toLocaleString();
+  const adjColor = n => n > 0 ? '#15803d' : n < 0 ? '#b91c1c' : '';
+
+  TAB_META.adjust = { title: 'Stock Adjustment', icon: 'fa-scale-balanced', desc: 'Đối chiếu tồn SAP và tồn thực tế.', importable: false };
+  const ref = document.querySelector('.tab-dd-menu button[data-go="stockcard"]');
+  if (ref) ref.insertAdjacentHTML('afterend', '<button data-go="adjust"><i class="fa-solid fa-scale-balanced"></i> Stock Adjustment</button>');
+
+  /* Chỉ hiện các mã do người dùng tự thêm, theo thứ tự thêm */
+  function rows() {
+    return Object.keys(data).map(k => {
+      const d = data[k], m = findMaster(d.code || k) || {};
+      return { k, d, code: String(d.code || k).trim().toUpperCase(), desc: m.description || '', basic: m.basicMat || '' };
+    }).sort((a, b) => (a.d.t || 0) - (b.d.t || 0))
+      .filter(x => matchesSearch([x.code, x.desc, x.basic, x.d.uom, x.d.remark]));
+  }
+  const canDelete = () => { const u = getSessionUser(); return !!u && (String(u.role).trim().toLowerCase() === 'admin' || String(u.perms || '').split(',').some(x => { const p = x.split(':'); return p[0] === 'adjust' && (p[1] || '').includes('d'); })); };
+
+  document.body.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" id="saModal"><div class="modal">
+    <div class="modal-header"><h3><i class="fa-solid fa-scale-balanced"></i> Stock Adjustment</h3><button type="submit" form="saForm" id="saOk" title="Thêm mã" aria-label="Thêm mã"><i class="fa-solid fa-plus"></i></button><button type="button" class="modal-close" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button></div>
+    <form id="saForm"><div class="modal-body"><div class="sa-now"><i class="fa-regular fa-clock"></i> <span id="saNow"></span></div><label for="saMat">Mã Material (mỗi dòng 1 mã)</label><textarea id="saMat" rows="5" placeholder="Nhập hoặc dán cả cột từ Excel"></textarea></div></form></div></div>`);
+  const modal = document.getElementById('saModal'), box = document.getElementById('saMat');
+  const hide = () => modal.classList.remove('open');
+  modal.querySelector('.modal-close').onclick = hide;
+  modal.querySelector('form').onsubmit = e => { e.preventDefault(); if (!canEdit()) return; addCodes(box.value); hide(); };
+  const origAdd = openAddModal;
+  openAddModal = function (...args) {
+    if (currentTab !== 'adjust') return origAdd.apply(this, args);
+    if (!canEdit()) return showToast('Tài khoản của bạn không có quyền chỉnh sửa / xóa', 'error');
+    box.value = ''; document.getElementById('saNow').textContent = fmtDateTime(new Date().toISOString()); modal.classList.add('open'); setTimeout(() => box.focus(), 50);
+  };
+
+  function addCodes(text) {
+    const codes = String(text).split(/[\n\r\t,;]+/).map(c => c.trim().toUpperCase()).filter(Boolean);
+    let added = 0;
+    codes.forEach((code, i) => { const k = normKey(code); if (k && !data[k]) { data[k] = { code, t: Date.now() + i }; added++; } });
+    if (!codes.length) return;
+    save(); renderCurrentTab();
+    showToast(added ? `Đã thêm ${added} mã` : 'Mã đã có trong danh sách', added ? 'success' : 'error');
+  }
+
+  const input = (x, f, label) => `<input class="sa-in" data-k="${escapeHtml(x.k)}" data-c="${escapeHtml(x.code)}" data-f="${f}" aria-label="${label} ${escapeHtml(x.code)}" ${f === 'sap' || f === 'phy' ? 'inputmode="decimal"' : ''} value="${escapeHtml(String(x.d[f] ?? ''))}" ${canEdit() ? '' : 'disabled'}>`;
+  const when = d => d.at || d.t ? fmtDateTime(new Date(d.at || d.t).toISOString()) : '';
+  function set(el, value) {
+    const d = data[el.dataset.k] || (data[el.dataset.k] = { code: el.dataset.c });
+    d[el.dataset.f] = value;
+    d.at = Date.now();
+    el.value = value;
+    const n = diff(d), cell = el.closest('tr').querySelector('.sa-adj');
+    cell.textContent = adjText(n); cell.style.color = adjColor(n);
+    el.closest('tr').querySelector('.sa-time').textContent = when(d);
+  }
+
+  const origRT = renderTableOnly;
+  renderTableOnly = function (...args) {
+    if (currentTab !== 'adjust') return origRT.apply(this, args);
+    const thead = document.getElementById('tableHead'), tbody = document.getElementById('tableBody');
+    const list = rows();
+    thead.innerHTML = '<tr><th>#</th><th>Ngày giờ</th>' + HEAD.map(h => `<th>${h}</th>`).join('') + '<th></th></tr>';
+    document.getElementById('pager').innerHTML = '';
+    pageOffset = 0;
+    if (!list.length) return renderEmpty(tbody, HEAD.length + 3);
+    tbody.innerHTML = paginate(list).map((x, i) => { const n = diff(x.d); return `<tr>
+      <td>${i + 1 + pageOffset}</td><td class="sa-time">${escapeHtml(when(x.d))}</td><td style="font-weight:700;white-space:nowrap">${escapeHtml(x.code)}</td>
+      <td>${escapeHtml(x.desc)}</td><td>${escapeHtml(x.basic)}</td>
+      <td>${input(x, 'uom', 'UoM')}</td><td>${input(x, 'sap', 'SAP Stock')}</td><td>${input(x, 'phy', 'Physical Stock')}</td>
+      <td class="sa-adj" style="color:${adjColor(n)}">${adjText(n)}</td><td>${input(x, 'remark', 'Remarks')}</td>
+      <td>${canDelete() ? `<button type="button" class="btn btn-danger-ghost sa-del" data-k="${escapeHtml(x.k)}" title="Xóa" aria-label="Xóa mã ${escapeHtml(x.code)}"><i class="fa-solid fa-trash"></i></button>` : ''}</td></tr>`; }).join('');
+  };
+
+  const tbody = document.getElementById('tableBody');
+  tbody.addEventListener('input', e => { if (currentTab !== 'adjust' || !e.target.matches('.sa-in') || !canEdit()) return; set(e.target, e.target.value); save(); });
+  tbody.addEventListener('click', e => {
+    const b = e.target.closest('.sa-del');
+    if (currentTab !== 'adjust' || !b || !canDelete()) return;
+    if (!confirm('Xóa mã ' + data[b.dataset.k].code + ' khỏi Stock Adjustment?')) return;
+    delete data[b.dataset.k]; save(); renderTableOnly();
+  });
+  /* Dán 1 cột từ Excel: điền lần lượt xuống các dòng đang hiển thị */
+  tbody.addEventListener('paste', e => {
+    if (currentTab !== 'adjust' || !e.target.matches('.sa-in') || !canEdit()) return;
+    const lines = e.clipboardData.getData('text').replace(/\r/g, '').replace(/\n$/, '').split('\n');
+    if (lines.length < 2) return;
+    e.preventDefault();
+    const col = [...tbody.querySelectorAll(`.sa-in[data-f="${e.target.dataset.f}"]`)], start = col.indexOf(e.target);
+    lines.forEach((v, i) => { if (col[start + i]) set(col[start + i], v.trim()); });
+    save();
+  });
+
+  const origRC = renderCurrentTab;
+  renderCurrentTab = function (...args) {
+    origRC.apply(this, args);
+    if (currentTab !== 'adjust') return;
+    document.getElementById('addRowBtn').style.display = canEdit() ? '' : 'none';
+    renderTableOnly();
+  };
+
+  const origSwitch = switchTab;
+  switchTab = function (tab) {
+    const r = origSwitch.apply(this, arguments);
+    const b = document.querySelector('.tab-btn[data-tab="inventory"]');
+    if (b && currentTab === 'adjust') b.classList.add('active');
+    return r;
+  };
+
+  const origExport = exportToExcel;
+  exportToExcel = function (...args) {
+    if (currentTab !== 'adjust') return origExport.apply(this, args);
+    try {
+    const list = rows();
+    if (!list.length) return showToast('Không có dữ liệu để xuất ra Excel!', 'error');
+    const val = v => num(v) === null ? '' : num(v);
+    const ws = XLSX.utils.aoa_to_sheet([['Ngày giờ', ...HEAD], ...list.map(x => [when(x.d), x.code, x.desc, x.basic, x.d.uom || '', val(x.d.sap), val(x.d.phy), diff(x.d) ?? '', x.d.remark || ''])]);
+    ws['!cols'] = [20, 18, 42, 36, 8, 14, 16, 14, 36].map(wch => ({ wch }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Stock Adjustment');
+    const name = `WMS_StockAdjustment_${dateKeyOf(new Date().toISOString())}.xlsx`;
+    XLSX.writeFile(wb, name);
+    showToast(`Đã xuất ${list.length} dòng ra ${name}`, 'success');
+    } catch (e) { console.error(e); showToast('Không xuất được Excel: ' + e.message, 'error'); }
+  };
+})();
+</script>
   <!-- ===== [Mới] Quản trị dữ liệu (chỉ admin): dung lượng Firebase + xóa toàn bộ dữ liệu ===== -->
   <style>
     body:not(.role-admin) #adBtn { display: none !important; }
@@ -16212,5 +16444,706 @@ function macBadge(btn, n) {
   };
 })();
 </script>
+<style id="hgmGlassCss">
+  body #hgmWin#hgmWin { border-radius: 22px; overflow: hidden; border: 1px solid rgba(255,255,255,.9);
+    background: linear-gradient(155deg, color-mix(in srgb, var(--hgm-win-bg, #fff) 72%, transparent), color-mix(in srgb, var(--hgm-theme, #60a5fa) 20%, rgba(255,255,255,.7)));
+    -webkit-backdrop-filter: blur(28px) saturate(190%); backdrop-filter: blur(28px) saturate(190%);
+    box-shadow: inset 0 1px 1px #fff, inset 0 -14px 28px rgba(99,102,241,.10), 0 18px 48px rgba(30,64,175,.28); }
+  body #hgmWin#hgmWin .hgm-head { gap: 8px; padding: 10px 14px; background: linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,.3)); border-bottom: 1px solid rgba(255,255,255,.85); }
+  body #hgmWin#hgmWin .hgm-hbtn { flex: none; display: grid; place-items: center; width: 22px; height: 22px; min-width: 22px; padding: 0; border-radius: 50%; border: .5px solid rgba(0,0,0,.16); font-size: 10px; box-shadow: inset 0 2px 2px rgba(255,255,255,.65), 0 2px 6px rgba(0,0,0,.16); }
+  body #hgmWin#hgmWin .hgm-hbtn i { color: rgba(0,0,0,.6) !important; -webkit-text-fill-color: rgba(0,0,0,.6); }
+  body #hgmWin#hgmWin .hgm-hbtn.hgm-r { background: #ff5f57; }
+  body #hgmWin#hgmWin .hgm-hbtn.hgm-y { background: #febc2e; }
+  body #hgmWin#hgmWin .hgm-hbtn.hgm-g { background: #28c840; }
+  body #hgmWin#hgmWin .hgm-hbtn:hover { filter: brightness(1.08); }
+  body #hgmWin#hgmWin .hgm-hbtn:focus-visible { outline: 3px solid rgba(0,122,255,.5); }
+  body #hgmWin#hgmWin .hgm-msgs { background: transparent; overflow-x: hidden; min-width: 0; gap: 8px; }
+  body #hgmWin#hgmWin .hgm-row { width: 100%; min-width: 0; }
+  body #hgmWin#hgmWin .hgm-row > .hgm-msg { min-width: 0; overflow-wrap: anywhere; border-radius: 16px; border: 1px solid rgba(255,255,255,.95);
+    background: linear-gradient(160deg, rgba(255,255,255,.75), color-mix(in srgb, var(--hgm-bubble-bg, #bfdbfe) 70%, transparent)); box-shadow: inset 0 1px 1px #fff, 0 4px 12px rgba(30,64,175,.12); }
+  body #hgmWin#hgmWin .hgm-row > .hgm-msg.hgm-red { background: linear-gradient(160deg, rgba(255,255,255,.75), color-mix(in srgb, var(--hgm-red-bg, #fecdd3) 75%, transparent)); }
+  body #hgmWin#hgmWin .hgm-row > .hgm-msg.hgm-green { background: linear-gradient(160deg, rgba(255,255,255,.75), color-mix(in srgb, var(--hgm-green-bg, #bbf7d0) 75%, transparent)); }
+  body #hgmWin#hgmWin .hgm-link { border-radius: 999px; border: 1px solid rgba(255,255,255,.8); box-shadow: inset 0 1px 2px rgba(255,255,255,.55), 0 3px 8px rgba(37,99,235,.3); }
+  body #hgmWin#hgmWin .hgm-ico { border: 1px solid rgba(255,255,255,.85); box-shadow: inset 0 2px 3px rgba(255,255,255,.5), 0 3px 8px rgba(30,64,175,.25); }
+  /* Trang chọn màu kiểu macOS */
+  body #hgmWin#hgmWin:has(.hgm-colors) { height: min(520px, 70vh); }
+  body #hgmWin#hgmWin:has(.hgm-colors) .hgm-msgs { display: none; }
+  body #hgmWin#hgmWin .hgm-colors { flex: 1; min-height: 0; max-height: none; overflow: hidden auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 14px 14px; background: rgba(242,242,247,.82); border: 0; color: #1d1d1f; }
+  body #hgmWin#hgmWin .hgm-colors > * { flex: none; }
+  body #hgmWin#hgmWin .hgc-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; font-size: 13px; }
+  body #hgmWin#hgmWin .hgc-back { justify-self: start; border: 0; background: none; padding: 4px 0; color: #007aff; font: inherit; cursor: pointer; }
+  body #hgmWin#hgmWin .hgc-title { margin: 6px 4px 0; font-size: 12px; font-weight: 700; color: #6e6e73; }
+  body #hgmWin#hgmWin .hgc-card { background: #fff; border-radius: 12px; border: .5px solid rgba(0,0,0,.1); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  body #hgmWin#hgmWin .hgc-accents { display: flex; justify-content: space-between; padding: 12px; border-bottom: .5px solid #e5e5ea; }
+  body #hgmWin#hgmWin .hgc-sw { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: .5px solid rgba(0,0,0,.2); cursor: pointer; box-shadow: inset 0 1px 2px rgba(255,255,255,.6); }
+  body #hgmWin#hgmWin .hgc-sw:hover { transform: scale(1.12); }
+  body #hgmWin#hgmWin .hgc-card label { display: flex; justify-content: space-between; align-items: center; min-height: 38px; margin: 0 0 0 12px; padding: 0 12px 0 0; border: 0; border-bottom: .5px solid #e5e5ea; font-size: 13px; cursor: pointer; }
+  body #hgmWin#hgmWin .hgc-card label:last-child { border-bottom: 0; }
+  body #hgmWin#hgmWin .hgc-card input[type=color] { width: 26px; height: 26px; padding: 0; border: 1px solid rgba(0,0,0,.15); border-radius: 50%; overflow: hidden; background: none; cursor: pointer; }
+  body #hgmWin#hgmWin .hgc-card input::-webkit-color-swatch-wrapper { padding: 0; }
+  body #hgmWin#hgmWin .hgc-card input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+  body #hgmWin#hgmWin .hgm-reset { margin-top: 8px; padding: 9px; border: .5px solid rgba(0,0,0,.12); border-radius: 10px; background: #fff; color: #ff3b30; font-size: 13px; font-weight: 600; }
+  /* macOS Tahoe: kính lỏng, viên nang, bo lớn */
+  body #hgmWin#hgmWin:has(.hgm-colors) { border-radius: 26px; }
+  body #hgmWin#hgmWin .hgm-colors { gap: 8px; padding: 10px 12px 14px; color: #1d1d1f;
+    background: radial-gradient(120% 60% at 0% 0%, rgba(125,190,255,.38), transparent 70%), radial-gradient(100% 55% at 100% 35%, rgba(191,160,255,.34), transparent 70%), radial-gradient(110% 55% at 20% 100%, rgba(255,175,205,.28), transparent 70%), rgba(246,247,251,.7); }
+  body #hgmWin#hgmWin .hgc-nav { position: sticky; top: -10px; z-index: 2; margin: -10px -12px 0; padding: 10px 12px; background: rgba(246,248,253,.62); -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
+  body #hgmWin#hgmWin .hgc-back, body #hgmWin#hgmWin .hgm-reset { display: inline-grid; place-items: center; height: 30px; margin: 0; border: 1px solid rgba(255,255,255,.95); border-radius: 999px; background: linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,.45)); box-shadow: inset 0 1px 1px #fff, 0 3px 10px rgba(30,41,90,.13); color: #1d1d1f; font: 600 12.5px/1 inherit; cursor: pointer; }
+  body #hgmWin#hgmWin .hgc-back { padding: 0 12px; }
+  body #hgmWin#hgmWin .hgm-reset { grid-column: 3; justify-self: end; width: 30px; padding: 0; font-size: 12px; }
+  body #hgmWin#hgmWin .hgc-nav b { font-size: 13.5px; }
+  body #hgmWin#hgmWin .hgc-title { margin: 6px 10px 0; color: rgba(60,60,67,.65); }
+  body #hgmWin#hgmWin .hgc-card { border: 1px solid rgba(255,255,255,.95); border-radius: 18px; background: rgba(255,255,255,.58); box-shadow: inset 0 1px 1px #fff, 0 6px 18px rgba(30,41,90,.09); }
+  body #hgmWin#hgmWin .hgc-card label { min-height: 40px; margin-left: 14px; border-bottom-color: rgba(60,60,67,.11); }
+  body #hgmWin#hgmWin .hgc-accents { border-bottom-color: rgba(60,60,67,.11); }
+  body #hgmWin#hgmWin .hgc-sw { background: linear-gradient(180deg, rgba(255,255,255,.45), transparent 55%), var(--c); border: 0; box-shadow: inset 0 1px 1px rgba(255,255,255,.8), 0 3px 8px rgba(30,41,90,.22); transition: transform .15s; }
+  body #hgmWin#hgmWin .hgc-sw.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }
+  body #hgmWin#hgmWin .hgc-card input[type=color] { width: 40px; height: 24px; border: 2px solid #fff; border-radius: 999px; box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 2px 6px rgba(30,41,90,.18); }
+  body #hgmWin#hgmWin .hgc-card input::-webkit-color-swatch { border-radius: 999px; }
+  body #hgmWin#hgmWin .hgc-card input::-moz-color-swatch { border: 0; border-radius: 999px; }
+  body #hgmWin#hgmWin .hgm-colors button:focus-visible { outline: 3px solid rgba(0,122,255,.5); }
+  /* 3 nút kiểu thanh tiêu đề macOS; tin nhắn ẩn trong icon */
+  body #hgmWin#hgmWin .hgm-hbtn { width: 13px; height: 13px; min-width: 13px; font-size: 7px; box-shadow: none; }
+  body #hgmWin#hgmWin .hgm-hbtn i { opacity: 0; }
+  body #hgmWin#hgmWin .hgm-head:hover .hgm-hbtn i, body #hgmWin#hgmWin .hgm-hbtn:focus-visible i { opacity: 1; }
+</style>
+<style id="hgxCss">
+  body #hgmWin#hgmWin .hgx-bar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-around; padding: 9px 10px 7px; flex: none; }
+  body #hgmWin#hgmWin .hgx-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 60px; padding: 0; border: 0; background: none; color: inherit; font: 600 11px/1.2 inherit; cursor: pointer; }
+  body #hgmWin#hgmWin .hgx-ico { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; font-size: 14px; color: #fff; background: linear-gradient(180deg, var(--a), var(--b)); border: 1px solid rgba(255,255,255,.85); box-shadow: inset 0 2px 3px rgba(255,255,255,.5), 0 5px 12px rgba(30,41,90,.22); transition: transform .15s; }
+  body #hgmWin#hgmWin .hgx-tab:hover .hgx-ico { transform: translateY(-2px); }
+  body #hgmWin#hgmWin .hgx-tab[aria-pressed="true"] .hgx-ico { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--b); }
+  body #hgmWin#hgmWin .hgx-tab:focus-visible .hgx-ico { outline: 3px solid rgba(0,122,255,.5); }
+  body #hgmWin#hgmWin .hgx-num { position: absolute; top: -6px; right: -7px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #ff3b30; color: #fff; border: 1.5px solid #fff; font: 700 9.5px/13px sans-serif; }
+  .hgx-light { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: #30d158; border: 1.5px solid #fff; animation: hgxPulse 1.3s ease-out infinite; pointer-events: none; }
+  .hgx-ico .hgx-light { bottom: -3px; right: -3px; }
+  #hgmFab .hgx-light { bottom: -4px; right: -5px; width: 8px; height: 8px; }
+  @keyframes hgxPulse { 0% { box-shadow: 0 0 0 0 rgba(48,209,88,.85); } 100% { box-shadow: 0 0 0 9px rgba(48,209,88,0); } }
+  body #hgmWin#hgmWin .hgx-tab[hidden] { display: none; }
+  body #hgmWin#hgmWin .hgm-row[hidden] { display: none; }
+  body #hgmWin#hgmWin .hgm-row > .hgm-msg { max-width: 100%; }
+  body #hgmWin#hgmWin .hgm-msgs:not(:has(.hgm-row:not([hidden]))) { display: none; }
+  body #hgmWin#hgmWin:has(.hgm-colors) .hgx-bar { display: none; }
+  @media (prefers-reduced-motion: reduce) { .hgx-light { animation: none; } }
+  /* Chọn icon: thu nhỏ icon lên góc trên bên phải (chỉ CSS, bấm lại icon để trở về) */
+  body #hgmWin#hgmWin .hgx-bar:has(.hgx-tab[aria-pressed="true"]) { position: absolute; top: 5.5px; right: 14px; z-index: 3; padding: 0; }
+  body #hgmWin#hgmWin .hgx-tab[aria-pressed="true"] { min-width: 0; gap: 0; font-size: 0; }
+  body #hgmWin#hgmWin .hgx-tab[aria-pressed="true"] .hgx-ico { width: 22px; height: 22px; border-radius: 7px; font-size: 10px; border: 0; box-shadow: none; }
+  body #hgmWin#hgmWin .hgx-tab[aria-pressed="true"] .hgx-num { top: -5px; right: -6px; min-width: 13px; height: 13px; padding: 0 3px; border-width: 1px; font: 700 8px/11px sans-serif; }
+  body #hgmWin#hgmWin .hgx-tab[aria-pressed="true"] .hgx-light { width: 7px; height: 7px; border-width: 1px; }
+</style>
+<script>
+/* Thông báo gom theo nhóm: chọn icon nào chỉ hiện tin của nhóm đó (chỉ đổi cách hiển thị) */
+(function () {
+  const GROUPS = [
+    ['hanging', 'Unplanned GI', 'fa-hourglass-half', '#5eb0ff', '#0a63d8'],
+    ['outbound', 'Pick thiếu', 'fa-truck-ramp-box', '#ffb340', '#f56300'],
+    ['pending', 'Chờ xuất', 'fa-box-open', '#c58bff', '#7d3cd6'],
+    ['contSchedule', 'Cont về', 'fa-ship', '#64d2ff', '#0a8fb5']
+  ];
+  let picked = '';
+  const groupOf = row => row.dataset.tab === 'outbound' && /chờ xuất|openPendingExport/.test(row.innerHTML) ? 'pending' : row.dataset.tab;
+  const light = '<span class="hgx-light" title="Đã có tồn"></span>';
+  function apply() {
+    const win = document.getElementById('hgmWin'), msgs = win && win.querySelector('.hgm-msgs');
+    if (!msgs) return;
+    const rows = [...msgs.querySelectorAll('.hgm-row')];
+    let bar = win.querySelector('.hgx-bar');
+    if (!bar) { bar = document.createElement('div'); bar.className = 'hgx-bar'; msgs.before(bar); }
+    const info = GROUPS.map(g => {
+      const list = rows.filter(r => groupOf(r) === g[0]);
+      /* Số tin lấy từ dòng tổng của nhóm */
+      const head = list.find(r => !r.querySelector('button, .code-badge') && r.querySelector('b'));
+      const count = head ? parseInt(head.querySelector('b').textContent.replace(/\D/g, ''), 10) || 0 : 0;
+      const ready = list.some(r => /openPickBuFromMsg|hgm-do-ready/.test(r.innerHTML));
+      return { g, count, ready };
+    }).filter(x => x.count);
+    if (!info.some(x => x.g[0] === picked)) picked = '';
+    bar.innerHTML = info.map(({ g: [id, name, icon, a, b], count, ready }) => `<button type="button" class="hgx-tab" data-g="${id}" aria-pressed="${picked === id}" aria-label="${name}: ${count} thông báo${ready ? ', đã có tồn' : ''}"><span class="hgx-ico" style="--a:${a};--b:${b}"><i class="fa-solid ${icon}"></i><span class="hgx-num">${count}</span>${ready ? light : ''}</span>${name}</button>`).join('') || '<span>Không có thông báo mới</span>';
+    rows.forEach(r => { r.hidden = groupOf(r) !== picked; });
+    bar.querySelectorAll('.hgx-tab').forEach(t => { t.hidden = !!picked && t.dataset.g !== picked; });
+    const fab = document.getElementById('hgmFab');
+    if (fab) { fab.querySelector('.hgx-light')?.remove(); if (info.some(x => x.ready)) fab.insertAdjacentHTML('beforeend', light); }
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('#hgmWin .hgx-tab');
+    if (!b) return;
+    e.stopPropagation();
+    picked = picked === b.dataset.g ? '' : b.dataset.g;
+    apply();
+    if (typeof hgMsgPlace === 'function') hgMsgPlace();
+  }, true);
+  const orig = hgMsgRender;
+  hgMsgRender = function () { const r = orig.apply(this, arguments); try { apply(); } catch (e) { console.error(e); } return r; };
+})();
+</script>
+<style>
+  body #hgmWin#hgmWin .hgc-card label { gap: 6px; }
+  body #hgmWin#hgmWin .hgx-rgb { order: 1; margin-left: auto; display: flex; gap: 3px; }
+  body #hgmWin#hgmWin .hgc-card label input[type=color] { order: 2; flex: none; }
+  body #hgmWin#hgmWin .hgx-rgb input { width: 36px; height: 24px; box-sizing: border-box; padding: 0; text-align: center; font: 600 11px sans-serif; color: #1d1d1f; background: #fff; border: 1px solid rgba(60,60,67,.2); border-radius: 7px; appearance: textfield; -moz-appearance: textfield; }
+  body #hgmWin#hgmWin .hgx-rgb input::-webkit-inner-spin-button { -webkit-appearance: none; }
+</style>
+<script>
+/* Nhập màu bằng RGB (chỉ thêm ô nhập; việc đổi và lưu màu vẫn do ô chọn màu cũ xử lý) */
+(function () {
+  const colorOf = label => label.querySelector('input[type=color]');
+  function sync() {
+    document.querySelectorAll('#hgmWin .hgc-card label').forEach(label => {
+      const c = colorOf(label), box = label.querySelector('.hgx-rgb');
+      if (!c || !box) return;
+      [...box.children].forEach((n, i) => { if (n !== document.activeElement) n.value = parseInt(c.value.slice(1 + i * 2, 3 + i * 2), 16); });
+    });
+  }
+  function addBoxes() {
+    document.querySelectorAll('#hgmWin .hgc-card label').forEach(label => {
+      if (!colorOf(label) || label.querySelector('.hgx-rgb')) return;
+      const name = label.textContent.trim();
+      label.insertAdjacentHTML('beforeend', '<span class="hgx-rgb">' + ['R', 'G', 'B'].map(x =>
+        `<input type="number" min="0" max="255" title="${x}" aria-label="${name} ${x}">`).join('') + '</span>');
+    });
+    sync();
+  }
+  document.addEventListener('input', e => {
+    if (!e.target.closest || !e.target.closest('#hgmWin .hgm-colors')) return;
+    const box = e.target.closest('.hgx-rgb');
+    if (!box) { sync(); return; }
+    const values = [...box.children].map(n => n.value);
+    if (values.includes('')) return;
+    const c = colorOf(box.parentElement);
+    c.value = '#' + values.map(v => Math.min(255, Math.max(0, Math.round(+v))).toString(16).padStart(2, '0')).join('');
+    c.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  document.addEventListener('focusout', e => { if (e.target.closest && e.target.closest('#hgmWin .hgx-rgb')) setTimeout(sync); });
+  const orig = hgMsgRender;
+  hgMsgRender = function () { const r = orig.apply(this, arguments); try { addBoxes(); } catch (e) { console.error(e); } return r; };
+})();
+</script>
+<style>
+  /* Ô tin nhắn Liquid Glass (chỉ đổi giao diện) */
+  body #hgmWin#hgmWin .hgm-msgs { background: radial-gradient(120% 60% at 0% 0%, rgba(125,190,255,.38), transparent 60%), radial-gradient(100% 70% at 100% 100%, rgba(196,160,255,.36), transparent 65%), #eef2fa; padding: 12px; gap: 9px; }
+  body #hgmWin#hgmWin .hgm-row > .hgm-msg { --acc: #007aff; position: relative; width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; padding: 12px 16px; border: 1px solid rgba(255,255,255,.8); border-radius: 22px; font-size: 13px; line-height: 1.5; color: var(--hgm-bubble-text, #1d1d1f); background: linear-gradient(135deg, rgba(255,255,255,.85), rgba(255,255,255,.42) 55%, rgba(255,255,255,.65)); -webkit-backdrop-filter: blur(28px) saturate(1.8); backdrop-filter: blur(28px) saturate(1.8); box-shadow: inset 1.5px 1.5px 1px -.5px #fff, inset -1px -1px 1px rgba(255,255,255,.85), 0 0 0 .5px rgba(30,41,90,.08), 0 10px 24px -8px rgba(30,41,90,.2); }
+  body #hgmWin#hgmWin .hgm-row > .hgm-msg.hgm-red { --acc: #e5342b; color: var(--hgm-red-text, #1d1d1f); }
+  body #hgmWin#hgmWin .hgm-row > .hgm-msg.hgm-green { --acc: #1f9d46; color: var(--hgm-green-text, #1d1d1f); }
+  body #hgmWin#hgmWin .hgm-msg b { font-weight: 700; color: var(--acc); }
+  body #hgmWin#hgmWin .hgm-msg .code-badge { display: block; width: fit-content; margin: 0 0 2px; padding: 0; border: 0; background: none; color: rgba(60,60,67,.65); font-weight: 600; font-size: 11px; letter-spacing: .4px; }
+  body #hgmWin#hgmWin .hgm-msg .code-badge::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 16%, transparent); }
+  body #hgmWin#hgmWin .hgm-msg .code-badge.hgm-do-ready { padding: 1px 9px; border-radius: 999px; background: #1f9d46; color: #fff; }
+  body #hgmWin#hgmWin .hgm-msg .hgm-link { margin: 8px 6px 0 0; padding: 6px 13px; border: 0; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #0066cc; background: linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.55)); box-shadow: inset 0 1px 1px #fff, 0 0 0 .5px rgba(30,41,90,.14), 0 4px 10px -2px rgba(30,41,90,.18); transition: background .15s, color .15s; }
+  body #hgmWin#hgmWin .hgm-msg .hgm-link:hover { color: var(--hgm-btn-text, #fff); background: var(--hgm-btn-bg, #007aff); }
+  body #hgmWin#hgmWin .hgm-row[data-tab="hanging"] > .hgm-msg:has(.code-badge) { padding-right: 142px; min-height: 64px; }
+  body #hgmWin#hgmWin .hgm-row[data-tab="hanging"] > .hgm-msg:has(.code-badge) br { display: none; }
+  body #hgmWin#hgmWin .hgm-row[data-tab="hanging"] > .hgm-msg:has(.code-badge) .hgm-link { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); margin: 0; white-space: nowrap; }
+</style>
+<style>
+  body #hgmWin#hgmWin:has(.hgx-snd) { height: min(520px, 70vh); }
+  body #hgmWin#hgmWin .hgx-snd { position: absolute; inset: 35px 0 0; z-index: 4; overflow-y: auto; padding: 12px; background: #eef2fa; color: #1d1d1f; font-size: 13px; }
+  body #hgmWin#hgmWin .hgx-snd > div { border-radius: 18px; background: #fff; box-shadow: 0 6px 18px rgba(30,41,90,.12); margin-bottom: 10px; overflow: hidden; }
+  body #hgmWin#hgmWin .hgx-snd button { display: flex; justify-content: space-between; width: 100%; padding: 10px 14px; border: 0; border-bottom: .5px solid #e5e5ea; background: none; color: inherit; font: inherit; cursor: pointer; }
+  body #hgmWin#hgmWin .hgx-snd button:hover { background: #f2f5fb; }
+  body #hgmWin#hgmWin .hgx-snd button[aria-pressed="true"] { color: #007aff; font-weight: 700; }
+  body #hgmWin#hgmWin .hgx-snd button[aria-pressed="true"]::after { content: "✓"; }
+</style>
+<script>
+/* Chọn âm báo tin nhắn (bật/tắt tiếng vẫn dùng hàm cũ) */
+(function () {
+  /* [tần số, trễ, độ dài, dạng sóng] */
+  const SOUNDS = [
+    ['default', 'Mặc định'],
+    ['tritone', 'Ba nốt', [[1047,0,.25],[784,.13,.25],[1319,.26,.45]]],
+    ['glass', 'Ly thủy tinh', [[2093,0,.9],[3136,.01,.6]]],
+    ['drop', 'Giọt nước', [[1200,0,.09],[1900,.08,.16]]],
+    ['bell', 'Chuông ngân', [[660,0,1.2],[1320,0,.8],[1980,0,.5]]],
+    ['marimba', 'Marimba', [[523,0,.3,'triangle'],[659,.11,.3,'triangle'],[784,.22,.4,'triangle']]],
+    ['pop', 'Bong bóng', [[420,0,.08],[840,.05,.12]]],
+    ['digital', 'Điện tử', [[988,0,.09,'square'],[988,.14,.09,'square'],[1319,.28,.16,'square']]],
+    ['rise', 'Đi lên', [[523,0,.2],[659,.09,.2],[784,.18,.2],[1047,.27,.45]]],
+    ['soft', 'Nhẹ nhàng', [[587,0,.6],[880,.22,.8]]],
+    ['urgent', 'Khẩn cấp', [[1175,0,.13,'sawtooth'],[880,.16,.13,'sawtooth'],[1175,.32,.13,'sawtooth'],[880,.48,.2,'sawtooth']]]
+  ];
+  let picked = 'default', open = false;
+  try { picked = localStorage.getItem('hgMsgSound') || 'default'; } catch (e) {}
+  const oldBeep = hgMsgBeep;
+  const notesOf = id => (SOUNDS.find(s => s[0] === id) || [])[2];
+  function play(notes) {
+    const ac = hgMsgAudio, t0 = ac.currentTime;
+    notes.forEach(([f, d, len, type]) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(type === 'square' || type === 'sawtooth' ? 0.12 : 0.3, t0 + d + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + len);
+      o.connect(g); g.connect(ac.destination);
+      o.start(t0 + d); o.stop(t0 + d + len + 0.05);
+    });
+  }
+  hgMsgBeep = function () {
+    const notes = notesOf(picked);
+    if (!notes) return oldBeep.apply(this, arguments);
+    if (hgMsgMuted) return;
+    try {
+      if (!hgMsgAudio || hgMsgAudio.state !== 'running') { hgMsgWantSound = true; return; }
+      play(notes);
+    } catch (e) {}
+  };
+  function preview() {
+    try {
+      if (!hgMsgAudio) hgMsgAudio = new (window.AudioContext || window.webkitAudioContext)();
+      hgMsgAudio.resume().then(() => {
+        const notes = notesOf(picked) || [[880,0,.5],[1320,.16,.5]];
+        play(notes);
+      });
+    } catch (e) {}
+  }
+  function draw() {
+    const win = document.getElementById('hgmWin');
+    if (!win) return;
+    const old = win.querySelector('.hgx-snd'), top = old ? old.scrollTop : 0;
+    old?.remove();
+    const btn = win.querySelector('.hgm-y');
+    if (btn) { btn.title = 'Âm thanh'; btn.setAttribute('aria-label', 'Âm thanh'); }
+    if (!open) return;
+    win.insertAdjacentHTML('beforeend', `<div class="hgx-snd">
+      <div><button type="button" data-mute data-muted="${!!hgMsgMuted}" title="${hgMsgMuted ? 'Bật tiếng' : 'Tắt tiếng'}">${hgMsgMuted ? 'Đang tắt tiếng – bấm để bật' : 'Đang bật tiếng – bấm để tắt'}</button></div>
+      <div>${SOUNDS.map(([id, name]) => `<button type="button" data-snd="${id}" aria-pressed="${id === picked}">${name}</button>`).join('')}</div></div>`);
+    win.querySelector('.hgx-snd').scrollTop = top;
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('#hgmWin button');
+    if (!t) return;
+    if (t.matches('.hgm-y')) { e.stopPropagation(); open = !open; draw(); }
+    else if (t.matches('[data-snd]')) {
+      e.stopPropagation(); picked = t.dataset.snd;
+      try { localStorage.setItem('hgMsgSound', picked); } catch (err) {}
+      draw(); preview();
+    }
+    else if (t.matches('[data-mute]')) { e.stopPropagation(); hgMsgMute(); draw(); }
+    else if (t.matches('.hgm-r, .hgm-g, .hgx-tab')) { open = false; draw(); }
+  }, true);
+  const orig = hgMsgRender;
+  hgMsgRender = function () { const r = orig.apply(this, arguments); try { draw(); } catch (e) { console.error(e); } return r; };
+})();
+</script>
+<style id="tahoe-messenger-glass">
+/* Chỉ giao diện: cửa sổ Messenger kiểu macOS Tahoe (Liquid Glass) */
+body #hgmWin#hgmWin:not(#_a){
+  --g-line:rgba(60,60,67,.10);
+  --g-rim:inset 0 1px 1px #fff,inset 0 -1px 1px rgba(255,255,255,.55),inset 1px 0 1px rgba(255,255,255,.6);
+  border-radius:28px;border:1px solid rgba(255,255,255,.75);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;
+  background:
+    radial-gradient(120% 60% at 0% 0%,rgba(120,180,255,.30),transparent 60%),
+    radial-gradient(110% 60% at 100% 100%,rgba(196,150,255,.26),transparent 60%),
+    color-mix(in srgb,var(--hgm-win-bg,#f4f6fc) 68%,transparent);
+  -webkit-backdrop-filter:blur(30px) saturate(190%);backdrop-filter:blur(30px) saturate(190%);
+  box-shadow:var(--g-rim),0 0 0 .5px rgba(0,0,0,.14),0 24px 60px rgba(20,30,70,.28),0 4px 14px rgba(20,30,70,.12);
+}
+body #hgmWin#hgmWin:not(#_a) .hgm-head{background:transparent;border-bottom:0}
+body #hgmWin#hgmWin:not(#_a) .hgm-hbtn:is(.hgm-r,.hgm-y,.hgm-g){box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18),inset 0 1px 1px rgba(255,255,255,.55)}
+body #hgmWin#hgmWin:not(#_a) .hgm-msgs{padding:8px 12px 14px;scrollbar-width:thin;scrollbar-color:rgba(60,60,67,.25) transparent}
+body #hgmWin#hgmWin:not(#_a) .hgm-row>.hgm-msg{border-radius:20px;box-shadow:var(--g-rim),0 6px 16px rgba(30,41,90,.10)}
+body #hgmWin#hgmWin:not(#_a) .hgm-link{font-weight:600;padding:6px 14px;margin-top:8px}
+
+/* Menu âm thanh */
+body #hgmWin#hgmWin:not(#_a) .hgx-snd{
+  padding:6px 10px 10px;color:#1d1d1f;scrollbar-width:thin;scrollbar-color:rgba(60,60,67,.25) transparent;
+  background:linear-gradient(160deg,rgba(232,241,255,.88),rgba(242,236,253,.88));
+  -webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
+}
+body #hgmWin#hgmWin:not(#_a) .hgx-snd>div{
+  border:1px solid rgba(255,255,255,.9);border-radius:22px;padding:5px;margin-bottom:10px;
+  background:rgba(255,255,255,.55);box-shadow:var(--g-rim),0 8px 22px rgba(30,41,90,.10);
+}
+body #hgmWin#hgmWin:not(#_a) .hgx-snd button{
+  position:relative;align-items:center;min-height:36px;padding:8px 12px;border:0;border-radius:17px;
+  background:transparent;font-size:13px;transition:background .15s;
+}
+body #hgmWin#hgmWin:not(#_a) .hgx-snd button+button::before{content:"";position:absolute;top:0;left:12px;right:12px;height:1px;background:var(--g-line)}
+body #hgmWin#hgmWin:not(#_a) .hgx-snd button:hover{background:rgba(120,120,128,.12)}
+body #hgmWin#hgmWin:not(#_a) .hgx-snd button[aria-pressed="true"]{
+  color:#fff;font-weight:600;
+  background:linear-gradient(180deg,#3b9bff,#007aff);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.55),0 5px 12px rgba(0,122,255,.32);
+}
+body #hgmWin#hgmWin:not(#_a) .hgx-snd button:is([aria-pressed="true"],:hover)::before,
+body #hgmWin#hgmWin:not(#_a) .hgx-snd button:is([aria-pressed="true"],:hover)+button::before{opacity:0}
+body #hgmWin#hgmWin:not(#_a) .hgx-snd button:focus-visible{outline:3px solid rgba(0,122,255,.45);outline-offset:-3px}
+body #hgmWin#hgmWin:not(#_a) .hgx-snd button[data-mute]{justify-content:center;font-weight:600}
+@media (prefers-reduced-transparency:reduce){
+  body #hgmWin#hgmWin:not(#_a),body #hgmWin#hgmWin:not(#_a) .hgx-snd{background:#f2f4fa;backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+
+/* Menu âm thanh: dạng icon */
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd>div:last-child{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 2px;padding:12px 6px}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd>div:first-child{border:0;background:none;box-shadow:none;display:flex;justify-content:center;overflow:visible;padding:4px}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd]{display:flex;flex-direction:column;justify-content:flex-start;gap:5px;padding:2px;border-radius:14px;background:none;box-shadow:none;color:#1d1d1f;font-size:10.5px;font-weight:500;line-height:1.25;text-align:center}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd]::before{content:"";position:static;display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;opacity:1;font:900 18px/1 "Font Awesome 6 Free";color:var(--c);background:linear-gradient(180deg,#fff,rgba(255,255,255,.55));box-shadow:inset 0 1px 1px #fff,0 0 0 .5px rgba(0,0,0,.08),0 5px 12px rgba(30,41,90,.14);transition:transform .15s}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd]:hover::before{transform:translateY(-2px)}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd][aria-pressed="true"]{color:#007aff;font-weight:700}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd][aria-pressed="true"]::before{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.35),transparent 60%),var(--c);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--c),0 6px 14px rgba(30,41,90,.2)}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd][aria-pressed="true"]::after{content:none}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-mute]{width:52px;height:52px;min-height:0;padding:0;border-radius:50%;font-size:0;color:#fff;background:linear-gradient(180deg,#3b9bff,#007aff);box-shadow:inset 0 1px 1px rgba(255,255,255,.55),0 6px 14px rgba(0,122,255,.32)}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-mute]::before{content:"\f028";font:900 20px/1 "Font Awesome 6 Free"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-mute][data-muted="true"]{background:linear-gradient(180deg,#aeaeb2,#8e8e93);box-shadow:inset 0 1px 1px rgba(255,255,255,.55),0 6px 14px rgba(60,60,67,.25)}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-mute][data-muted="true"]::before{content:"\f6a9"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="default"]{--c:#8e8e93}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="default"]::before{content:"\f0f3"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="tritone"]{--c:#ff2d55}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="tritone"]::before{content:"\f001"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="glass"]{--c:#32ade6}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="glass"]::before{content:"\f4e3"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="drop"]{--c:#007aff}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="drop"]::before{content:"\f043"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="bell"]{--c:#ff9500}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="bell"]::before{content:"\f562"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="marimba"]{--c:#af52de}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="marimba"]::before{content:"\f569"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="pop"]{--c:#00c7be}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="pop"]::before{content:"\e05d"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="digital"]{--c:#5856d6}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="digital"]::before{content:"\f2db"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="rise"]{--c:#34c759}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="rise"]::before{content:"\e098"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="soft"]{--c:#30b0c7}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="soft"]::before{content:"\f52d"}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="urgent"]{--c:#ff3b30}
+body #hgmWin#hgmWin:not(#_a):not(#_b) .hgx-snd button[data-snd="urgent"]::before{content:"\f071"}
+
+/* Menu âm thanh: bố cục kiểu macOS */
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd{padding:6px 12px 14px}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd>div:first-child{display:block;padding:0;margin-bottom:12px;border:1px solid rgba(255,255,255,.95);border-radius:18px;background:rgba(255,255,255,.62);box-shadow:inset 0 1px 1px #fff,0 8px 20px rgba(30,41,90,.10)}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-mute],body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-mute][data-muted="true"]{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;height:auto;padding:10px 12px;border-radius:17px;background:none;box-shadow:none;color:#1d1d1f;font-size:13px;font-weight:600;text-align:left}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-mute]::before{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;color:#fff;background:#007aff;font-size:14px}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-mute][data-muted="true"]::before{background:#8e8e93}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-mute]::after{content:"";flex:none;margin-left:auto;width:40px;height:24px;border-radius:999px;background:radial-gradient(circle at 28px 12px,#fff 10px,transparent 10.5px),#34c759;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-mute][data-muted="true"]::after{background:radial-gradient(circle at 12px 12px,#fff 10px,transparent 10.5px),#d1d1d6}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd>div:last-child{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 4px;padding:12px 8px 16px;margin:0}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd>div:last-child::before{content:"Kiểu chuông";grid-column:1/-1;padding:0 6px 10px;border-bottom:1px solid rgba(60,60,67,.11);font-size:12px;font-weight:700;color:#6e6e73}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-snd]{gap:7px;min-height:0}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-snd]::before{width:48px;height:48px;border-radius:14px}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-snd][aria-pressed="true"]::before{box-shadow:0 0 0 2px #fff,0 0 0 4px #007aff,0 6px 14px rgba(0,122,255,.25)}
+body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-snd button[data-snd="pop"]::before{content:"\f4ad"}
+</style>
+
+<style id="tab-title-colors">
+/* Chỉ giao diện: màu cho tiêu đề của từng tab */
+body:has(.tab-btn.active[data-tab="master"]) #panelTitle{--tt:#0ea5e9}
+body:has(.tab-btn.active[data-tab="inventory"]) #panelTitle{--tt:#f59e0b}
+body:has(.tab-btn.active[data-tab="outbound"]) #panelTitle{--tt:#f97316}
+body:has(.tab-btn.active[data-tab="inbound"]) #panelTitle{--tt:#10b981}
+body:has(.tab-btn.active[data-tab="transfer"]) #panelTitle{--tt:#8b5cf6}
+body:has(.tab-btn.active[data-tab="putaway"]) #panelTitle{--tt:#ec4899}
+body:has(.tab-btn.active[data-tab="alert"]) #panelTitle{--tt:#ef4444}
+body:has(.tab-btn.active[data-tab="hanging"]) #panelTitle{--tt:#14b8a6}
+body #panelTitle#panelTitle{display:flex;align-items:center;gap:9px}
+body #panelTitle#panelTitle>i{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;font-size:14px;color:#fff!important;-webkit-text-fill-color:#fff;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--tt,#6366f1) 62%,#fff),var(--tt,#6366f1));
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.6),0 4px 10px color-mix(in srgb,var(--tt,#6366f1) 40%,transparent)}
+</style>
+
+<style id="iconColors">
+/* Chỉ tô màu icon, không đổi bố cục hay xử lý */
+body i.fa-warehouse:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-dolly:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-truck-ramp-box:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-cloud-arrow-up:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-cloud-arrow-down:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-download:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-file-arrow-down:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-eye:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-circle-info:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-ship:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-arrow-down-a-z:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-print:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i) { color: #007aff; }
+body i.fa-circle-check:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-check:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-check-double:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-file-excel:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-file-import:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-plus:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-file-circle-plus:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-cart-plus:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-clipboard-check:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-floppy-disk:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-arrow-trend-up:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i) { color: #248a3d; }
+body i.fa-triangle-exclamation:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-circle-exclamation:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-trash:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-trash-can:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-file-circle-xmark:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-file-circle-minus:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-ban:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-file-pdf:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i) { color: #d70015; }
+body i.fa-pallet:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-box:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-box-open:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-boxes-stacked:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-boxes-packing:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-cubes:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-box-archive:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-hourglass-half:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-clock:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-bell:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-pen:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-pen-to-square:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-folder-open:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i) { color: #c25e00; }
+body i.fa-calendar:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-calendar-day:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-calendar-days:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-file-invoice:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-file-lines:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-clipboard-list:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-layer-group:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-timeline:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-tag:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-tags:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-database:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-qrcode:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i) { color: #5856d6; }
+body i.fa-scale-balanced:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-list-check:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-location-dot:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-clock-rotate-left:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-arrow-right-arrow-left:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-magnifying-glass:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-chevron-right:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i),
+body i.fa-chevron-down:not(#loginOverlay i, .login-card i, .brand-logo i, .lg i):where(:not(button *, .login-card *, #loginOverlay *), .tab-dd-menu button > i, [data-go] > i, .btn-outline > i) { color: #0a7f91; }
+</style>
+
+<!-- Bổ sung: tìm kiếm + ngày giờ tạo cho "Danh sách hàng chờ xuất". Chỉ đọc dữ liệu, bọc hàm vẽ -->
+<style>
+  #pendingExportModal .modal { max-width: 980px !important; }
+  #pendingExportModal #peSearch:focus { outline: none; border-color: #60a5fa; box-shadow: none; }
+  #peSearch { display: block; width: 260px; max-width: 100%; height: 30px; box-sizing: border-box; margin: 0 0 8px auto; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 999px; font: inherit; font-size: 12px; background: #fff; color: #0f172a; }
+  #pendingExportBody .pe-time { white-space: nowrap; font-size: 12px; color: #475569; }
+</style>
+<script>
+(() => {
+  const body = document.getElementById('pendingExportBody');
+  const modal = document.getElementById('pendingExportModal');
+  if (!body || !modal) return;
+  const box = document.createElement('input');
+  box.type = 'search'; box.id = 'peSearch'; box.autocomplete = 'off';
+  box.placeholder = 'Tìm DO, mã, mô tả…';
+  body.parentNode.insertBefore(box, body);
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+  const p = n => String(n).padStart(2, '0');
+  const fmt = v => { const d = new Date(v || NaN); return isNaN(d) ? '—' : `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+  function filter() {
+    const q = norm(box.value), items = pendingExportItems();
+    let found = 0, groups = 0;
+    body.querySelectorAll('[data-pedo]').forEach(g => {
+      let shown = 0;
+      g.querySelectorAll('tbody tr').forEach(tr => {
+        const btn = tr.querySelector('button[onclick^="deletePendingExport("]');
+        const it = btn && items[+btn.getAttribute('onclick').match(/\d+/)[0]];
+        if (!it) return;
+        const hit = !q || norm([it.doNo, it.material, it.description, it.brand, it.remark, fmt(it.addedAt)].join(' ')).includes(q);
+        tr.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+        else { const c = tr.querySelector('input.pe-chk'); if (c && c.checked) { c.checked = false; c.dispatchEvent(new Event('change')); } } // dòng bị ẩn thì bỏ tick
+      });
+      g.style.display = shown ? '' : 'none';
+      if (shown) { found += shown; groups++; }
+    });
+    const all = items.filter(inPendingExportView);
+    const total = new Set(all.map(i => i.doNo || '')).size;
+    document.getElementById('pendingExportInfo').textContent = q ? `Tìm thấy ${found} dòng · ${groups} DO (trên ${all.length} dòng)` : `${all.length} dòng · ${total} DO`;
+  }
+  box.addEventListener('input', filter);
+
+  // Đang tìm kiếm: ô "chọn tất cả" / chọn theo DO chỉ tác động các dòng đang hiển thị
+  modal.addEventListener('click', e => {
+    const t = e.target;
+    if (!box.value.trim() || !(t.id === 'peSelAll' || t.classList.contains('pe-grp'))) return;
+    const want = t.checked;
+    const scope = t.id === 'peSelAll' ? body : t.closest('[data-pedo]');
+    e.stopPropagation();
+    const boxes = [...scope.querySelectorAll('tbody tr')].filter(tr => tr.style.display !== 'none').map(tr => tr.querySelector('input.pe-chk')).filter(Boolean);
+    const on = want && !boxes.every(c => c.checked);
+    setTimeout(() => boxes.forEach(c => { c.checked = on; c.dispatchEvent(new Event('change')); }), 0);
+  }, true);
+  modal.addEventListener('change', e => {
+    const t = e.target;
+    if (box.value.trim() && (t.id === 'peSelAll' || t.classList.contains('pe-grp'))) e.stopPropagation();
+  }, true);
+
+  const origRender = renderPendingExport;
+  renderPendingExport = function () {
+    const res = origRender.apply(this, arguments);
+    const items = pendingExportItems();
+    body.querySelectorAll('[data-pedo] table').forEach(tb => {
+      const head = tb.querySelector('thead tr');
+      const th = document.createElement('th'); th.textContent = 'Ngày giờ tạo';
+      head.insertBefore(th, head.lastElementChild);
+      tb.querySelectorAll('tbody tr').forEach(tr => {
+        const btn = tr.querySelector('button[onclick^="deletePendingExport("]');
+        const it = btn && items[+btn.getAttribute('onclick').match(/\d+/)[0]];
+        const td = document.createElement('td'); td.className = 'pe-time'; td.textContent = fmt(it && it.addedAt);
+        tr.insertBefore(td, tr.lastElementChild);
+      });
+    });
+    filter();
+    return res;
+  };
+  const origOpen = openPendingExport;
+  openPendingExport = function () { box.value = ''; return origOpen.apply(this, arguments); };
+})();
+</script>
+
+<!-- Giao diện kiểu macOS cho "Danh sách hàng chờ xuất" (chỉ hiển thị) -->
+<style id="peMac">
+body #pendingExportModal .modal { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; background: #f5f5f7 !important; border: 1px solid rgba(0,0,0,.16); border-radius: 12px !important; box-shadow: 0 24px 70px rgba(0,0,0,.28) !important; color: #1d1d1f; }
+body #pendingExportModal .modal-header { background: #ececee !important; border-bottom: 1px solid #d2d2d7; }
+body #pendingExportModal .modal-header h3, body #pendingExportModal .modal-header h3 * { background: none !important; color: #1d1d1f !important; -webkit-text-fill-color: #1d1d1f; font-size: 13px !important; font-weight: 600; }
+body #pendingExportModal #pendingExportInfo { color: #6e6e73; }
+body #pendingExportModal .pe-bulkbar { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+body #pendingExportModal .pe-bulkbar input[type=checkbox] { margin: 0 8px 0 12px; }
+body #pendingExportModal .pe-bulkbar .btn { width: 32px; min-width: 32px; height: 26px; min-height: 0; padding: 0 !important; border: 0 !important; border-radius: 6px !important; background: transparent !important; box-shadow: none !important; }
+body #pendingExportModal .pe-bulkbar .btn:not(:disabled):hover { background: rgba(0,0,0,.07) !important; }
+body #pendingExportModal #peSearch { margin: 0 0 0 auto; width: 230px; height: 28px; border: 1px solid #d2d2d7; border-radius: 7px; padding: 0 10px 0 28px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' fill='none' stroke='%238e8e93' stroke-width='1.6'%3E%3Ccircle cx='5.5' cy='5.5' r='4.3'/%3E%3Cpath d='M8.8 8.8 12 12'/%3E%3C/svg%3E") no-repeat 9px center; }
+body #pendingExportModal #peSearch:focus { border-color: #007aff; box-shadow: 0 0 0 3px rgba(0,122,255,.3); }
+body #pendingExportModal input[type=checkbox] { width: 14px !important; height: 14px !important; accent-color: #007aff; vertical-align: middle; }
+body #pendingExportModal #pendingExportBody [data-pedo] { background: #fff; border: 1px solid #dcdce0; border-radius: 10px !important; padding: 0 !important; margin: 0 0 12px !important; }
+body #pendingExportModal #pendingExportBody [data-pedo] > div:first-child { position: sticky; top: 0; z-index: 2; margin: 0 !important; padding: 8px 12px !important; background: #fafafa !important; color: #1d1d1f !important; border-bottom: 1px solid #e5e5ea; border-radius: 10px 10px 0 0 !important; font-size: 13px; font-weight: 600 !important; }
+body #pendingExportModal #pendingExportBody [data-pedo] > div:first-child i { color: #007aff !important; margin-right: 4px; }
+body #pendingExportModal #pendingExportBody table { table-layout: fixed; width: 100% !important; min-width: 860px; margin: 0; border: 0 !important; border-collapse: collapse !important; border-spacing: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+body #pendingExportModal #pendingExportBody th { background: #fff !important; color: #86868b !important; font-size: 11px !important; font-weight: 600; text-transform: none; padding: 5px 8px !important; border: 0 !important; border-bottom: 1px solid #e5e5ea !important; border-radius: 0 !important; }
+body #pendingExportModal #pendingExportBody th:nth-child(1) { width: 58px !important; }
+body #pendingExportModal #pendingExportBody th:nth-child(2) { width: 200px; }
+body #pendingExportModal #pendingExportBody th:nth-child(4) { width: 74px !important; }
+body #pendingExportModal #pendingExportBody th:nth-child(5) { width: 100px; }
+body #pendingExportModal #pendingExportBody th:nth-child(6) { width: 80px; }
+body #pendingExportModal #pendingExportBody th:nth-child(7) { width: 142px; }
+body #pendingExportModal #pendingExportBody th:nth-child(8) { width: 76px !important; }
+body #pendingExportModal #pendingExportBody td { padding: 5px 8px !important; border: 0 !important; border-radius: 0 !important; font-size: 12.5px !important; color: #1d1d1f; background: #fff !important; overflow: hidden; text-overflow: ellipsis; box-shadow: none !important; }
+body #pendingExportModal #pendingExportBody tbody tr:nth-child(even) td { background: #f5f5f7 !important; }
+body #pendingExportModal #pendingExportBody tbody tr:hover td { background: #e5f0ff !important; }
+body #pendingExportModal #pendingExportBody td.pe-time { color: #6e6e73; font-variant-numeric: tabular-nums; }
+body #pendingExportModal #pendingExportBody .code-badge { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; font-size: 12px; }
+body #pendingExportModal #pendingExportBody tr.pe-has-stock td:first-child { box-shadow: inset 3px 0 0 #34c759 !important; }
+body #pendingExportModal #pendingExportBody .pe-stock-chip { background: #d9f5e0; color: #137333; font-weight: 600; }
+body #pendingExportModal #pendingExportBody td .btn { width: 26px; height: 24px; min-width: 0; min-height: 0; padding: 0 !important; margin: 0 2px; border: 0 !important; border-radius: 6px !important; background: transparent !important; box-shadow: none !important; }
+body #pendingExportModal #pendingExportBody td .btn:hover { background: rgba(0,0,0,.08) !important; }
+body #pendingExportModal #pendingExportBody td .btn[onclick^="restore"] i { color: #007aff !important; }
+body #pendingExportModal .modal-footer { background: #ececee !important; border-top: 1px solid #d2d2d7; }
+</style>
+<script>
+(() => {
+  const orig = renderPendingExport;
+  renderPendingExport = function () {
+    const res = orig.apply(this, arguments);
+    const bar = document.querySelector('#pendingExportModal .pe-bulkbar'), box = document.getElementById('peSearch');
+    if (bar && box && box.parentNode !== bar) bar.appendChild(box);
+    return res;
+  };
+})();
+</script>
+<!-- ===== Bổ sung: giao diện kiểu macOS (chỉ CSS, KHÔNG đổi logic) ===== -->
+<style id="macOsUi">
+@media screen {
+  html:not(#_m):not(#_n) { background:#ececee; }
+  body:not(#_m):not(#_n) { background:transparent; color:#1d1d1f; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",sans-serif; letter-spacing:-.05px; }
+  body:not(#_m):not(#_n)::before { background:linear-gradient(160deg,#dfe7f5,#eceaf2 45%,#e9e9ec); }
+  body .topbar:not(#_m):not(#_n) { background:rgba(246,246,248,.82); border:0; border-bottom:.5px solid rgba(0,0,0,.16); box-shadow:none; -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); }
+
+  /* Thanh công cụ + ô tìm kiếm */
+  body :is(.toolbar,.pxk-bar,.am-toolbar,.lb-toolbar):not(#_m):not(#_n) { background:rgba(246,246,248,.85); border:.5px solid rgba(0,0,0,.12); border-radius:10px; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+  body :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color]),select,textarea):not(#_m):not(#_n) { border:.5px solid rgba(0,0,0,.2); border-radius:7px; background-color:#fff; box-shadow:inset 0 .5px 1.5px rgba(0,0,0,.06); }
+  body :is(input,select,textarea):not(#_m):not(#_n):focus { outline:3.5px solid rgba(0,122,255,.4); outline-offset:0; border-color:#007aff; }
+  body input:is([type=checkbox],[type=radio]):not(#_m) { accent-color:#007aff; }
+
+  /* Nút bấm */
+  body .btn:not(#_m):not(#_n) { border-radius:7px; font-weight:500; transform:none; box-shadow:0 .5px 2px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.08); }
+  body .btn-outline:not(#_m):not(#_n) { background:#fff; color:#1d1d1f; border-color:transparent; }
+  body .btn-primary:not(#_m):not(#_n) { background:linear-gradient(#2b8fff,#007aff); color:#fff; border-color:transparent; }
+  body .btn-success:not(#_m):not(#_n) { background:linear-gradient(#3fd060,#28b84a); color:#fff; border-color:transparent; }
+  body .btn:not(#_m):not(#_n):active:not(:disabled) { filter:brightness(.9); }
+
+  /* Bảng kiểu Finder */
+  body .table-wrap:not(#_m):not(#_n) { background:#fff; border:.5px solid rgba(0,0,0,.16); border-radius:10px; box-shadow:0 8px 26px -10px rgba(0,0,0,.22); }
+  body table thead th:not(#_m):not(#_n) { background:#f6f6f7; color:#6e6e73; font-size:12px; font-weight:600; text-transform:none; letter-spacing:0; border-bottom:.5px solid rgba(0,0,0,.16); box-shadow:none; }
+  body table tbody td:not(#_m):not(#_n) { border-bottom:.5px solid rgba(0,0,0,.07); }
+  body table tbody tr:not(.date-group-row):nth-child(even) > td:not(#_m) { background-color:#f7f7f8; }
+  body table tbody tr:not(.date-group-row):hover > td:not(#_m):not(#_n) { background-color:#e5f0ff; }
+  body tr.date-group-row > td:not(#_m):not(#_n) { background:#fff; box-shadow:none; }
+  body tr.date-group-row.dg-month > td:not(#_m):not(#_n) { background:#f2f2f4; }
+  body tr.date-group-row:hover > td:not(#_m):not(#_n) { background:#e9e9ec; }
+  body tr.date-group-row :is(.fa-calendar,.fa-calendar-day,.fa-calendar-days):not(#_m) { color:#007aff; }
+  body tr.date-group-row :is(.fa-chevron-right,.fa-chevron-down):not(#_m) { color:#86868b; }
+  body .dg-short:not(#_m) { color:#d70015; }
+
+  /* Hộp thoại kiểu cửa sổ macOS */
+  body .modal-backdrop:not(#_m):not(#_n) { background:rgba(0,0,0,.22); }
+  body .modal:not(#_m):not(#_n) { background:rgba(246,246,248,.96); border:.5px solid rgba(0,0,0,.22); border-radius:12px; box-shadow:0 24px 70px rgba(0,0,0,.35); }
+  body .modal-header:not(#_m):not(#_n) { background:transparent; border-bottom:.5px solid rgba(0,0,0,.12); gap:10px; }
+  /* Thanh cuộn mảnh */
+  body ::-webkit-scrollbar { width:10px; height:10px; }
+  body ::-webkit-scrollbar-thumb { background:rgba(0,0,0,.25); border-radius:9px; border:2px solid transparent; background-clip:padding-box; }
+  body ::-webkit-scrollbar-track { background:transparent; }
+}
+@media screen {
+  body #orderListSearch:not(#_m):not(#_n) { width:min(340px,100%) !important; height:30px; padding:3px 12px !important; font-size:13px !important; }
+}
+/* Hộp thoại "Tạo đơn hàng xuất" kiểu macOS */
+@media screen {
+  body #orderModal .modal.wide:not(#_m):not(#_n) { width:min(1220px,97vw); max-width:97vw; }
+  body #orderModal .order-body:not(#_m) { padding:14px 16px; }
+  body #orderModal label:not(#_m) { font-size:12px; font-weight:600; color:#6e6e73; margin:0 0 4px !important; text-transform:none; }
+  body #orderModal :is(.order-head,.ord-table) input:not([type=checkbox]):not(#_m):not(#_n) { height:28px; min-height:0; padding:3px 8px; font-size:13px; border-radius:6px; }
+  body #orderModal #orderCode:not(#_m):not(#_n) { background:#ececee; color:#6e6e73; }
+  body #orderModal .order-head:not(#_m) { background:#fff; border:.5px solid rgba(0,0,0,.12); border-radius:10px; padding:10px 12px; margin-bottom:12px; gap:12px; }
+  body #orderModal div:has(> .ord-table):not(#_m) { background:#fff; border:.5px solid rgba(0,0,0,.16); border-radius:10px; }
+  body #orderModal .ord-table:not(#_m) { width:100%; margin:0; border-collapse:collapse; }
+  body #orderModal .ord-table :is(th,td):not(#_m):not(#_n) { padding:5px 4px; min-width:0 !important; }
+  body #orderModal .ord-table input:not([type=checkbox]):not(#_m):not(#_n) { width:100%; min-width:64px !important; }
+  body #orderModal .order-body > .btn:not(#_m):not(#_n) { height:28px; padding:0 12px; margin-top:10px !important; }
+  body #orderModal .modal-footer:not(#_m):not(#_n) { background:#f6f6f7; border-top:.5px solid rgba(0,0,0,.14); padding:10px 16px; gap:8px; }
+  body #orderModal .modal-footer .btn:not(#_m):not(#_n) { min-width:34px; height:30px; justify-content:center; }
+}
+@media screen and (min-width:761px) {
+  body #orderModal .order-head:not(#_m) { grid-template-columns:2fr 1fr; align-items:start; }
+  body #orderModal .order-head > .form-group:first-child:not(#_m) { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto auto; grid-auto-flow:column; column-gap:12px; margin:0; }
+  body #orderModal .order-head > .form-group:last-child:not(#_m) { margin:0; }
+}
+/* Thanh thao tác của "Tạo đơn hàng xuất": nhóm nút kiểu toolbar macOS */
+@media screen {
+  body #orderModal .order-body:not(#_m) { display:flex; flex-flow:row wrap; align-content:flex-start; align-items:center; }
+  body #orderModal .order-body > div:not(#_m) { flex:0 0 100%; min-width:0; }
+  body #orderModal .order-body > button.btn:not(#_a):not(#_b):not(#_c):not(#_d) { width:36px; height:30px; min-height:0; margin:12px 0 0 !important; padding:0 !important; justify-content:center; background:#fff !important; box-shadow:0 0 0 .5px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.12) !important; border-radius:0; }
+  body #orderModal .order-body > button[onclick^="addOrderLine"]:not(#_a):not(#_b):not(#_c):not(#_d) { border-radius:8px 0 0 8px; }
+  body #orderModal .order-body > button[onclick^="triggerOrderImport"]:not(#_a):not(#_b):not(#_c):not(#_d) { border-radius:0 8px 8px 0; margin-left:1px !important; }
+  body #orderModal .order-body > #btnRemoveNoStock:not(#_a):not(#_b):not(#_c):not(#_d) { border-radius:8px; margin-left:8px !important; }
+  body #orderModal .ol-bulkbar:not(#_m) { display:inline-flex; align-items:center; gap:6px; margin:12px 0 0 auto; height:30px; padding:0 4px 0 10px; border-radius:8px; background:#fff; box-shadow:0 0 0 .5px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.12); }
+  body #orderModal .ol-bulkbar input:not(#_a):not(#_b):not(#_c):not(#_d) { width:15px; height:15px; margin:0; }
+  body #orderModal .ol-bulkbar button.btn:not(#_a):not(#_b):not(#_c):not(#_d) { min-width:30px; height:24px; min-height:0; margin:0 !important; padding:0 6px !important; border-radius:5px; }
+  body #orderModal .ol-bulkbar #olBtnPend:not(#_m) { margin-right:6px !important; }
+  body #orderModal .ol-bulkbar .ol-chk-d-all:not(#_m) { padding-left:0; box-shadow:-9px 0 0 -7px rgba(0,0,0,.18); }
+
+  body #orderModal .modal-footer:not(#_m):not(#_n) { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; padding:12px 16px; }
+  body #orderModal .modal-footer button.btn:not(#_a):not(#_b):not(#_c):not(#_d) { width:38px; height:32px; margin:0; padding:0 !important; border-radius:8px; background:#fff !important; box-shadow:0 0 0 .5px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.12) !important; }
+  body #orderModal .modal-footer #btnPendingExport:not(#_m) { margin-right:auto; }
+  body #orderModal .modal-footer button.btn-primary:not(#_a):not(#_b):not(#_c):not(#_d) { width:44px; background:linear-gradient(#2b8fff,#007aff) !important; color:#fff !important; }
+  body #orderModal :is(.order-body > button.btn,.modal-footer button.btn,.ol-bulkbar button.btn):not(#_a):not(#_b):not(#_c):not(#_d):hover:not(:disabled) { filter:brightness(.95); }
+}
+/* Chỉ giữ icon + canh thẳng cột tick / đồng hồ cát / thùng rác */
+@media screen {
+  body #orderModal :is(.order-body > button.btn, .modal-footer button.btn, .ol-bulkbar button.btn):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { background:transparent !important; box-shadow:none !important; border:0 !important; }
+  body #orderModal .modal-footer button.btn-primary:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { color:#007aff !important; }
+  body #orderModal :is(.order-body > button.btn, .modal-footer button.btn, .ol-bulkbar button.btn):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):hover:not(:disabled) { background:rgba(120,120,128,.14) !important; }
+
+  body #orderModal :is(.ord-table thead th:last-child, #orderLinesBody td:last-child):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:128px !important; padding-left:6px; padding-right:6px; text-align:right; white-space:nowrap; font-size:0; }
+  body #orderModal :is(.ord-table thead th:last-child, #orderLinesBody td:last-child) input.ol-chk:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:18px !important; height:18px; margin:0 0 0 6px !important; vertical-align:middle; }
+  body #orderModal #orderLinesBody td:last-child > button.btn:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { display:inline-flex; align-items:center; justify-content:center; width:30px !important; min-width:30px; height:28px; margin:0 0 0 6px !important; padding:0 !important; font-size:14px; vertical-align:middle; }
+  body #orderModal .ord-table thead th:last-child .ol-head-sp:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:30px; margin-left:6px; }
+  body #orderModal .ord-table thead th:last-child:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e)::after { content:""; display:inline-block; width:36px; }
+
+  body #orderModal .ol-bulkbar:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { gap:6px; height:30px; margin:8px 0 0 auto; padding:0 6px 0 0; background:none; box-shadow:none; }
+  body #orderModal .ol-bulkbar input:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:18px; height:18px; margin:0; padding:0; box-shadow:none; }
+  body #orderModal .ol-bulkbar button.btn:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:30px; min-width:30px; height:28px; margin:0 !important; padding:0 !important; font-size:14px; }
+  body #orderModal .ol-bulkbar button.btn span:not(:empty) { position:absolute; margin:-18px 0 0 20px; font-size:10px; font-weight:700; }
+  body #orderModal .order-body > button[onclick]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { margin-top:8px !important; }
+}
+</style>
 </body>
 </html>
