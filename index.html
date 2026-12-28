@@ -3871,8 +3871,7 @@
           exportedAt: exportedAt.toISOString(),
           doNo,
           lines,
-          shortages: g.shortages,
-          createdBy: (u => u ? (u.name || u.username) : '')(getSessionUser())
+          shortages: g.shortages
         };
         state.outboundOrders.unshift(order);
         openOrderDates.add(dateKeyOf(order.exportedAt));
@@ -4035,7 +4034,7 @@
               const open = expandedOrderId === o.id;
               return `
                 <tr data-oid="${o.id}">
-                  <td>${isOrderShort(o) ? `<i class="fa-solid fa-triangle-exclamation ord-short-ico" title="Đơn đang pick thiếu"></i> ` : ''}<span class="code-badge">${escapeHtml(o.code)}</span>${isOrderShort(o) ? `<span class="ord-short-tag">THIẾU</span>` : ''}<div style="font-size:12px;margin-top:3px;color:#6e6e73"><i class="fa-solid fa-user"></i> Người tạo: <b>${escapeHtml(o.createdBy || '—')}</b></div>${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: ${peDoLink(o.doNo)}</div>` : ''}${doProgressHtml(o)}</td>
+                  <td>${isOrderShort(o) ? `<i class="fa-solid fa-triangle-exclamation ord-short-ico" title="Đơn đang pick thiếu"></i> ` : ''}<span class="code-badge">${escapeHtml(o.code)}</span>${isOrderShort(o) ? `<span class="ord-short-tag">THIẾU</span>` : ''}${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: ${peDoLink(o.doNo)}</div>` : ''}${doProgressHtml(o)}</td>
                   <td>${escapeHtml(fmtDateTime(o.exportedAt))}</td>
                   <td class="num" style="text-align:center">${o.lines.length}</td>
                   <td class="num" style="text-align:center">${total.toLocaleString()}</td>
@@ -17039,111 +17038,5 @@ body #pendingExportModal .modal-footer { background: #ececee !important; border-
   };
 })();
 </script>
-<!-- ===== Bổ sung: giao diện kiểu macOS (chỉ CSS, KHÔNG đổi logic) ===== -->
-<style id="macOsUi">
-@media screen {
-  html:not(#_m):not(#_n) { background:#ececee; }
-  body:not(#_m):not(#_n) { background:transparent; color:#1d1d1f; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",sans-serif; letter-spacing:-.05px; }
-  body:not(#_m):not(#_n)::before { background:linear-gradient(160deg,#dfe7f5,#eceaf2 45%,#e9e9ec); }
-  body .topbar:not(#_m):not(#_n) { background:rgba(246,246,248,.82); border:0; border-bottom:.5px solid rgba(0,0,0,.16); box-shadow:none; -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); }
-
-  /* Thanh công cụ + ô tìm kiếm */
-  body :is(.toolbar,.pxk-bar,.am-toolbar,.lb-toolbar):not(#_m):not(#_n) { background:rgba(246,246,248,.85); border:.5px solid rgba(0,0,0,.12); border-radius:10px; box-shadow:0 1px 2px rgba(0,0,0,.05); }
-  body :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color]),select,textarea):not(#_m):not(#_n) { border:.5px solid rgba(0,0,0,.2); border-radius:7px; background-color:#fff; box-shadow:inset 0 .5px 1.5px rgba(0,0,0,.06); }
-  body :is(input,select,textarea):not(#_m):not(#_n):focus { outline:3.5px solid rgba(0,122,255,.4); outline-offset:0; border-color:#007aff; }
-  body input:is([type=checkbox],[type=radio]):not(#_m) { accent-color:#007aff; }
-
-  /* Nút bấm */
-  body .btn:not(#_m):not(#_n) { border-radius:7px; font-weight:500; transform:none; box-shadow:0 .5px 2px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.08); }
-  body .btn-outline:not(#_m):not(#_n) { background:#fff; color:#1d1d1f; border-color:transparent; }
-  body .btn-primary:not(#_m):not(#_n) { background:linear-gradient(#2b8fff,#007aff); color:#fff; border-color:transparent; }
-  body .btn-success:not(#_m):not(#_n) { background:linear-gradient(#3fd060,#28b84a); color:#fff; border-color:transparent; }
-  body .btn:not(#_m):not(#_n):active:not(:disabled) { filter:brightness(.9); }
-
-  /* Bảng kiểu Finder */
-  body .table-wrap:not(#_m):not(#_n) { background:#fff; border:.5px solid rgba(0,0,0,.16); border-radius:10px; box-shadow:0 8px 26px -10px rgba(0,0,0,.22); }
-  body table thead th:not(#_m):not(#_n) { background:#f6f6f7; color:#6e6e73; font-size:12px; font-weight:600; text-transform:none; letter-spacing:0; border-bottom:.5px solid rgba(0,0,0,.16); box-shadow:none; }
-  body table tbody td:not(#_m):not(#_n) { border-bottom:.5px solid rgba(0,0,0,.07); }
-  body table tbody tr:not(.date-group-row):nth-child(even) > td:not(#_m) { background-color:#f7f7f8; }
-  body table tbody tr:not(.date-group-row):hover > td:not(#_m):not(#_n) { background-color:#e5f0ff; }
-  body tr.date-group-row > td:not(#_m):not(#_n) { background:#fff; box-shadow:none; }
-  body tr.date-group-row.dg-month > td:not(#_m):not(#_n) { background:#f2f2f4; }
-  body tr.date-group-row:hover > td:not(#_m):not(#_n) { background:#e9e9ec; }
-  body tr.date-group-row :is(.fa-calendar,.fa-calendar-day,.fa-calendar-days):not(#_m) { color:#007aff; }
-  body tr.date-group-row :is(.fa-chevron-right,.fa-chevron-down):not(#_m) { color:#86868b; }
-  body .dg-short:not(#_m) { color:#d70015; }
-
-  /* Hộp thoại kiểu cửa sổ macOS */
-  body .modal-backdrop:not(#_m):not(#_n) { background:rgba(0,0,0,.22); }
-  body .modal:not(#_m):not(#_n) { background:rgba(246,246,248,.96); border:.5px solid rgba(0,0,0,.22); border-radius:12px; box-shadow:0 24px 70px rgba(0,0,0,.35); }
-  body .modal-header:not(#_m):not(#_n) { background:transparent; border-bottom:.5px solid rgba(0,0,0,.12); gap:10px; }
-  /* Thanh cuộn mảnh */
-  body ::-webkit-scrollbar { width:10px; height:10px; }
-  body ::-webkit-scrollbar-thumb { background:rgba(0,0,0,.25); border-radius:9px; border:2px solid transparent; background-clip:padding-box; }
-  body ::-webkit-scrollbar-track { background:transparent; }
-}
-@media screen {
-  body #orderListSearch:not(#_m):not(#_n) { width:min(340px,100%) !important; height:30px; padding:3px 12px !important; font-size:13px !important; }
-}
-/* Hộp thoại "Tạo đơn hàng xuất" kiểu macOS */
-@media screen {
-  body #orderModal .modal.wide:not(#_m):not(#_n) { width:min(1220px,97vw); max-width:97vw; }
-  body #orderModal .order-body:not(#_m) { padding:14px 16px; }
-  body #orderModal label:not(#_m) { font-size:12px; font-weight:600; color:#6e6e73; margin:0 0 4px !important; text-transform:none; }
-  body #orderModal :is(.order-head,.ord-table) input:not([type=checkbox]):not(#_m):not(#_n) { height:28px; min-height:0; padding:3px 8px; font-size:13px; border-radius:6px; }
-  body #orderModal #orderCode:not(#_m):not(#_n) { background:#ececee; color:#6e6e73; }
-  body #orderModal .order-head:not(#_m) { background:#fff; border:.5px solid rgba(0,0,0,.12); border-radius:10px; padding:10px 12px; margin-bottom:12px; gap:12px; }
-  body #orderModal div:has(> .ord-table):not(#_m) { background:#fff; border:.5px solid rgba(0,0,0,.16); border-radius:10px; }
-  body #orderModal .ord-table:not(#_m) { width:100%; margin:0; border-collapse:collapse; }
-  body #orderModal .ord-table :is(th,td):not(#_m):not(#_n) { padding:5px 4px; min-width:0 !important; }
-  body #orderModal .ord-table input:not([type=checkbox]):not(#_m):not(#_n) { width:100%; min-width:64px !important; }
-  body #orderModal .order-body > .btn:not(#_m):not(#_n) { height:28px; padding:0 12px; margin-top:10px !important; }
-  body #orderModal .modal-footer:not(#_m):not(#_n) { background:#f6f6f7; border-top:.5px solid rgba(0,0,0,.14); padding:10px 16px; gap:8px; }
-  body #orderModal .modal-footer .btn:not(#_m):not(#_n) { min-width:34px; height:30px; justify-content:center; }
-}
-@media screen and (min-width:761px) {
-  body #orderModal .order-head:not(#_m) { grid-template-columns:2fr 1fr; align-items:start; }
-  body #orderModal .order-head > .form-group:first-child:not(#_m) { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto auto; grid-auto-flow:column; column-gap:12px; margin:0; }
-  body #orderModal .order-head > .form-group:last-child:not(#_m) { margin:0; }
-}
-/* Thanh thao tác của "Tạo đơn hàng xuất": nhóm nút kiểu toolbar macOS */
-@media screen {
-  body #orderModal .order-body:not(#_m) { display:flex; flex-flow:row wrap; align-content:flex-start; align-items:center; }
-  body #orderModal .order-body > div:not(#_m) { flex:0 0 100%; min-width:0; }
-  body #orderModal .order-body > button.btn:not(#_a):not(#_b):not(#_c):not(#_d) { width:36px; height:30px; min-height:0; margin:12px 0 0 !important; padding:0 !important; justify-content:center; background:#fff !important; box-shadow:0 0 0 .5px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.12) !important; border-radius:0; }
-  body #orderModal .order-body > button[onclick^="addOrderLine"]:not(#_a):not(#_b):not(#_c):not(#_d) { border-radius:8px 0 0 8px; }
-  body #orderModal .order-body > button[onclick^="triggerOrderImport"]:not(#_a):not(#_b):not(#_c):not(#_d) { border-radius:0 8px 8px 0; margin-left:1px !important; }
-  body #orderModal .order-body > #btnRemoveNoStock:not(#_a):not(#_b):not(#_c):not(#_d) { border-radius:8px; margin-left:8px !important; }
-  body #orderModal .ol-bulkbar:not(#_m) { display:inline-flex; align-items:center; gap:6px; margin:12px 0 0 auto; height:30px; padding:0 4px 0 10px; border-radius:8px; background:#fff; box-shadow:0 0 0 .5px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.12); }
-  body #orderModal .ol-bulkbar input:not(#_a):not(#_b):not(#_c):not(#_d) { width:15px; height:15px; margin:0; }
-  body #orderModal .ol-bulkbar button.btn:not(#_a):not(#_b):not(#_c):not(#_d) { min-width:30px; height:24px; min-height:0; margin:0 !important; padding:0 6px !important; border-radius:5px; }
-  body #orderModal .ol-bulkbar #olBtnPend:not(#_m) { margin-right:6px !important; }
-  body #orderModal .ol-bulkbar .ol-chk-d-all:not(#_m) { padding-left:0; box-shadow:-9px 0 0 -7px rgba(0,0,0,.18); }
-
-  body #orderModal .modal-footer:not(#_m):not(#_n) { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; padding:12px 16px; }
-  body #orderModal .modal-footer button.btn:not(#_a):not(#_b):not(#_c):not(#_d) { width:38px; height:32px; margin:0; padding:0 !important; border-radius:8px; background:#fff !important; box-shadow:0 0 0 .5px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.12) !important; }
-  body #orderModal .modal-footer #btnPendingExport:not(#_m) { margin-right:auto; }
-  body #orderModal .modal-footer button.btn-primary:not(#_a):not(#_b):not(#_c):not(#_d) { width:44px; background:linear-gradient(#2b8fff,#007aff) !important; color:#fff !important; }
-  body #orderModal :is(.order-body > button.btn,.modal-footer button.btn,.ol-bulkbar button.btn):not(#_a):not(#_b):not(#_c):not(#_d):hover:not(:disabled) { filter:brightness(.95); }
-}
-/* Chỉ giữ icon + canh thẳng cột tick / đồng hồ cát / thùng rác */
-@media screen {
-  body #orderModal :is(.order-body > button.btn, .modal-footer button.btn, .ol-bulkbar button.btn):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { background:transparent !important; box-shadow:none !important; border:0 !important; }
-  body #orderModal .modal-footer button.btn-primary:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { color:#007aff !important; }
-  body #orderModal :is(.order-body > button.btn, .modal-footer button.btn, .ol-bulkbar button.btn):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):hover:not(:disabled) { background:rgba(120,120,128,.14) !important; }
-
-  body #orderModal :is(.ord-table thead th:last-child, #orderLinesBody td:last-child):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:128px !important; padding-left:6px; padding-right:6px; text-align:right; white-space:nowrap; font-size:0; }
-  body #orderModal :is(.ord-table thead th:last-child, #orderLinesBody td:last-child) input.ol-chk:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:18px !important; height:18px; margin:0 0 0 6px !important; vertical-align:middle; }
-  body #orderModal #orderLinesBody td:last-child > button.btn:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { display:inline-flex; align-items:center; justify-content:center; width:30px !important; min-width:30px; height:28px; margin:0 0 0 6px !important; padding:0 !important; font-size:14px; vertical-align:middle; }
-  body #orderModal .ord-table thead th:last-child .ol-head-sp:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:30px; margin-left:6px; }
-  body #orderModal .ord-table thead th:last-child:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e)::after { content:""; display:inline-block; width:36px; }
-
-  body #orderModal .ol-bulkbar:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { gap:6px; height:30px; margin:8px 0 0 auto; padding:0 6px 0 0; background:none; box-shadow:none; }
-  body #orderModal .ol-bulkbar input:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:18px; height:18px; margin:0; padding:0; box-shadow:none; }
-  body #orderModal .ol-bulkbar button.btn:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { width:30px; min-width:30px; height:28px; margin:0 !important; padding:0 !important; font-size:14px; }
-  body #orderModal .ol-bulkbar button.btn span:not(:empty) { position:absolute; margin:-18px 0 0 20px; font-size:10px; font-weight:700; }
-  body #orderModal .order-body > button[onclick]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) { margin-top:8px !important; }
-}
-</style>
 </body>
 </html>
