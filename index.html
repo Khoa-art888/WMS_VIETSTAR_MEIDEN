@@ -5745,10 +5745,28 @@
     let amModalKey = null, amModalFilter = 'all', amSearch = '';
     const AM_MAX_ROWS = 200;
     /* [Mới] Mã trong Master Data không còn / chưa từng có tồn kho (chỉ đọc dữ liệu) */
+    /* [Tăng tốc] Tập mã còn tồn: cùng công thức getStockMaterials() nhưng không tra Master cho từng mã */
+    function amStockedKeys() {
+      const loc = new Map();
+      (state.inventory || []).forEach(inv => {
+        const k = normKey(inv.material); if (!k) return;
+        let lm = loc.get(k); if (!lm) loc.set(k, lm = new Map());
+        const lk = normKey(inv.location);
+        lm.set(lk, (lm.get(lk) || 0) + (Number(inv.qtySys) || 0));
+      });
+      (state.outbound || []).forEach(o => {
+        const lm = loc.get(normKey(o.material)); if (!lm) return;
+        const lk = normKey(o.location);
+        if (lm.has(lk)) lm.set(lk, lm.get(lk) - (Number(o.qtyPick) || 0));
+      });
+      const out = new Set();
+      loc.forEach((lm, k) => { for (const v of lm.values()) if (v > 0) { out.add(k); break; } });
+      return out;
+    }
     function amNoStockList() {
       const want = new Set([...(state.alertPick || []), ...Object.keys(state.alertOrders || {})]);
       if (!want.size) return [];
-      const stocked = new Set(getStockMaterials().map(x => normKey(x.material)));
+      const stocked = amStockedKeys();
       const inInv = new Set((state.inventory || []).map(x => normKey(x.material)));
       const seen = new Set(), out = [];
       (state.master || []).forEach(m => {
@@ -5757,7 +5775,10 @@
         seen.add(k);
         out.push({ material: String(m.material).trim(), description: m.description || '', basicMat: m.basicMat || '', status: inInv.has(k) ? 'Đã hết tồn' : 'Chưa có trong tồn kho' });
       });
-      return out.sort((a, b) => a.material.localeCompare(b.material));
+      /* [Mới] Mã mới thêm nằm trên đầu (theo thứ tự trong state.alertPick); mã không có trong danh sách thêm xếp cuối theo A-Z */
+      const pos = new Map((state.alertPick || []).map((k, i) => [k, i]));
+      const at = r => pos.has(normKey(r.material)) ? pos.get(normKey(r.material)) : Infinity;
+      return out.sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)) || a.material.localeCompare(b.material));
     }
     const amMeta = {
       red: ['Cần đặt vật tư', 'fa-triangle-exclamation', 'am-k-red'],
@@ -5834,7 +5855,7 @@
     }
     async function amPickAdd(keys) {
       const byKey = new Map(amPickIndex.map(e => [e.k, e]));
-      const stocked = new Set(getStockMaterials().map(x => normKey(x.material)));
+      const stocked = amStockedKeys();
       const have = new Set(amNoStockList().map(r => normKey(r.material)));
       const added = [], inStock = [], missing = [], dup = [];
       [...new Set(keys)].forEach(k => {
@@ -5846,18 +5867,47 @@
       });
       const short = a => a.slice(0, 3).join(', ') + (a.length > 3 ? ` và ${a.length - 3} mã khác` : '');
       if (added.length) state.alertPick = [...new Set([...added.map(e => e.k), ...(state.alertPick || [])])];
+      if (added.length) { /* [Mới] ghi ngày giờ thêm */
+        state.alertPickAt = state.alertPickAt || {};
+        const addedIso = new Date().toISOString();
+        added.forEach(e => { state.alertPickAt[e.k] = addedIso; });
+      }
       const input = document.getElementById('amPickInput');
-      if (input) input.value = '';
+      if (input && added.length) input.value = '';
       amPickSuggest('');
+      /* [Mới] Báo lý do ngay dưới ô nhập (thông báo góc màn hình bị cửa sổ này che) */
+      const notes = [];
+      if (inStock.length) notes.push(`Mã đang còn tồn kho nên không thêm: ${short(inStock)}`);
+      if (missing.length) notes.push(`Không có trong Master data: ${short(missing)}`);
+      if (dup.length) notes.push(`Đã có trong danh sách: ${short(dup)}`);
+      const box = document.getElementById('amPickSug');
+      if (box && notes.length && !added.length) {
+        box.innerHTML = notes.map(t => `<div style="padding:8px 12px;font-size:12.5px;color:#dc2626">${escapeHtml(t)}</div>`).join('');
+        box.style.display = 'block';
+        input?.select();
+      }
       if (inStock.length) showToast(`Mã đang còn tồn kho nên không thêm: ${short(inStock)}`, 'warning');
       if (missing.length) showToast(`Không có trong Master data: ${short(missing)}`, 'error');
       if (dup.length) showToast(`Đã có trong danh sách: ${short(dup)}`, 'info');
       if (!added.length) return;
       amModalFilter = 'all';
-      await saveState();
-      amAfterChange();
+      amRenderModal(false);   // [Tăng tốc] vẽ dòng mới trước, lưu dữ liệu sau
       document.getElementById('amPickInput')?.focus();
+      const newKeys = new Set(added.map(e => e.k));
+      document.querySelectorAll('#amModal .am-remark').forEach(el => { if (newKeys.has(normKey(el.dataset.m))) el.closest('tr').classList.add('am-new'); });
+      setTimeout(async () => { await saveState(); if (currentTab === 'alert') renderTableOnly(); }, 60);
       showToast(`Đã thêm ${short(added.map(e => e.material))}`, 'success');
+    }
+    /* [Mới] Cột Ngày giờ thêm + Remark (lưu riêng ở state.alertPickAt / state.alertRemarks) */
+    const amAddedText = m => { const t = (state.alertPickAt || {})[normKey(m)]; return t ? fmtDateTime(t) : ''; };
+    const amRemarkOf = m => (state.alertRemarks || {})[normKey(m)] || '';
+    let amRemarkTimer = null;
+    function amRemarkSet(m, v, now) {
+      state.alertRemarks = state.alertRemarks || {};
+      const k = normKey(m);
+      if (v.trim()) state.alertRemarks[k] = v; else delete state.alertRemarks[k];
+      clearTimeout(amRemarkTimer);
+      if (now) saveState(); else amRemarkTimer = setTimeout(saveState, 600);
     }
     async function amPickRemove(m) {
       const k = normKey(m);
@@ -5933,8 +5983,8 @@
         headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Thời gian đặt', 'Thời gian nhận', 'Tổng thời gian', 'Tổng thời gian (giờ)'];
         rows = list.map(r => [r.material, r.description, r.basicMat, fmtDateTime(r.orderedAt), fmtDateTime(r.receivedAt), amDur(r.leadMs), Math.round(r.leadMs / 36000) / 100]);
       } else if (amModalKey === 'nostock') {
-        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Tình trạng tồn', 'Trạng thái đặt', 'Thời gian báo đặt'];
-        rows = list.map(r => [r.material, r.description, r.basicMat, r.status, ...st(r)]);
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Tình trạng tồn', 'Ngày giờ thêm', 'Remark', 'Trạng thái đặt', 'Thời gian báo đặt'];
+        rows = list.map(r => [r.material, r.description, r.basicMat, r.status, amAddedText(r.material), amRemarkOf(r.material), ...st(r)]);
       } else if (amModalKey === 'out') {
         headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Qty (Sys) tổng', 'Tổng đã xuất', 'Hết tồn từ', 'Số ngày hết', 'Trạng thái đặt', 'Thời gian báo đặt'];
         rows = list.map(r => [r.material, r.description, r.basicMat, r.sys, r.picked, fmtDateTime(new Date(r.outAt).toISOString()), r.outDays, ...st(r)]);
@@ -5984,8 +6034,8 @@
         const oc = all.filter(r => !!amOrderOf(r.material)).length;
         let head, rowFn;
         if (key === 'nostock') {
-          head = '<th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Tình trạng tồn</th>';
-          rowFn = r => `<td><span class="code-badge">${escapeHtml(r.material)}</span></td><td>${escapeHtml(r.description)}</td><td>${escapeHtml(r.basicMat)}</td><td><span class="am-pill am-pill-red">${r.status}</span></td>`;
+          head = '<th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Tình trạng tồn</th><th>Ngày giờ thêm</th><th style="min-width:200px">Remark</th>';
+          rowFn = r => `<td><span class="code-badge">${escapeHtml(r.material)}</span></td><td>${escapeHtml(r.description)}</td><td>${escapeHtml(r.basicMat)}</td><td><span class="am-pill am-pill-red">${r.status}</span></td><td style="white-space:nowrap">${escapeHtml(amAddedText(r.material) || '—')}</td><td><input type="text" class="am-remark" data-m="${escapeHtml(r.material)}" value="${escapeHtml(amRemarkOf(r.material))}" placeholder="Nhập ghi chú..." aria-label="Remark" oninput="amRemarkSet(this.dataset.m,this.value)" onchange="amRemarkSet(this.dataset.m,this.value,true)" onkeydown="if(event.key==='Enter')this.blur()" /></td>`;
         } else if (key === 'out') {
           head = '<th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th class="num">Qty (Sys) tổng</th><th class="num">Tổng đã xuất</th><th>Hết tồn từ</th><th class="num">Số ngày hết</th>';
           rowFn = r => `<td><span class="code-badge">${escapeHtml(r.material)}</span></td><td>${escapeHtml(r.description)}</td><td>${escapeHtml(r.basicMat)}</td><td class="num">${r.sys.toLocaleString()}</td><td class="num">${r.picked.toLocaleString()}</td><td style="white-space:nowrap">${escapeHtml(fmtDateTime(new Date(r.outAt).toISOString()))}</td><td class="num"><span class="am-days">${r.outDays} ngày</span></td>`;
@@ -10234,6 +10284,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     .am-modal { width: min(920px, 100%); max-height: 82vh; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 24px 60px rgba(15,23,42,.35); }
     .am-modal-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #e2e8f0; background: linear-gradient(135deg, color-mix(in srgb, var(--c) 14%, #fff), #fff); }
     .am-modal-body { overflow: auto; }
+    .am-out-table tr.am-new td { background: #fef9c3; }
+    .am-modal:has(.am-remark) { width: min(1280px, 100%); }
+    .am-remark { width: 100%; min-width: 180px; box-sizing: border-box; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; font: inherit; font-size: 12px; }
     .am-modal-body .am-out-table thead th { position: sticky; top: 0; z-index: 1; }
     .am-pill-gray { background: #f1f5f9; color: #64748b; border-color: #e2e8f0; }
     .am-ordered { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #4338ca; background: #e0e7ff; white-space: nowrap; }
@@ -11627,12 +11680,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   <script>
 (function () {
   const FB = window.NKH_FB, FLAG = 'wmsLive', RT = 'wmsLiveRT';
-  /* Mã băm ĐỒNG BỘ (wmsHash của app là async nên không dùng được ở đây) */
-  const syncHash = t => { let a = 0xdeadbeef, b = 0x41c6ce57;
-    for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
-    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
   let shadow = {}, chain = Promise.resolve(), es = null, token = null, dirty = false, warned = '';
   const on = () => !!localStorage.getItem(FLAG);
   const q = job => (chain = chain.then(job).catch(e => { console.warn('Đồng bộ tức thời:', e); if (warned !== e.message) showToast('Đồng bộ tức thời lỗi: ' + e.message, 'error'); warned = e.message; }));
@@ -11672,7 +11719,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     for (const [c, val] of Object.entries(state)) {
       if (!Array.isArray(val) || val.some(x => !isObj(x))) { out[enc(c)] = { c, w: 1, v: val }; continue; }
       const seen = {};
-      const keys = val.map(r => { let id = String(r.id || syncHash(J(r))); seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += '#' + seen[id]; return enc(c + '|' + id); });
+      const keys = val.map(r => { let id = String(r.id || wmsHash(J(r))); seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += '#' + seen[id]; return enc(c + '|' + id); });
       const old = keys.map(k => shadow[k] ? JSON.parse(shadow[k]).o : undefined);
       val.forEach((v, i) => {
         if (old[i] === undefined) {   // dòng mới: chèn đúng vị trí
@@ -11753,16 +11800,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const PART = 4 * 1024 * 1024;
   let docsKnown = [], docsRemote = null, histSeen = new Set(), histFrom = 0, histLast = '', xchain = Promise.resolve();
   const xq = job => (xchain = xchain.then(job).catch(e => { console.warn('Đồng bộ chứng từ/lịch sử:', e); if (warned !== e.message) showToast('Đồng bộ chứng từ/lịch sử lỗi: ' + e.message, 'error'); warned = e.message; }));
-  let hchain = Promise.resolve();
-  const hq = job => (hchain = hchain.then(job).catch(e => { console.warn('Đồng bộ lịch sử:', e); if (warned !== e.message) showToast('Đồng bộ lịch sử lỗi: ' + e.message, 'error'); warned = e.message; }));
   const node = p => `${FB.databaseURL}/nkhwms/${p}.json`;
-  async function send(p, method, body, signal = true) {
+  async function send(p, method, body) {
     const r = await fetch(node(p) + '?auth=' + await auth(), { method, body: body === undefined ? undefined : J(body) });
     if (!r.ok) throw new Error('Firebase trả lỗi ' + r.status);
     const top = p.split('/')[0];
-    if (signal && top !== 'files') await patch({ ['_sig_' + top]: J(Date.now() + '_' + Math.random()) });
+    if (top !== 'files') await patch({ ['_sig_' + top]: J(Date.now() + '_' + Math.random()) });
   }
-  const hashLog = ({ seq, u, ...e }) => String(syncHash(J(sort(e))));
+  const hashLog = ({ seq, u, ...e }) => String(wmsHash(J(sort(e))));
   const toUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
   const docIds = () => dcTx(['meta'], 'readonly', tx => tx.objectStore('meta').getAllKeys());
   const saveKnown = () => kv('readwrite', s => s.put(docsKnown, 'docs'));
@@ -11828,12 +11873,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     for (let i = 0; i < fresh.length; i += 500) {
       const group = fresh.slice(i, i + 500), body = {};
       group.forEach(e => { e.u = Date.now() + '_' + hashLog(e).replace(/[^A-Za-z0-9]/g, '') + '_' + e.seq; const { seq, ...rest } = e; body[e.u] = J(rest); });
-      await send('hist', 'PATCH', body, false);
+      await send('hist', 'PATCH', body);
       await histWrite(group, 'put');
     }
-    if (fresh.length) await patch({ _sig_hist: J(fresh.length <= 200
-      ? { id: fresh[0].u, rows: Object.fromEntries(fresh.map(({ seq, ...e }) => [e.u, J(e)])) }
-      : { id: fresh[0].u }) });
     rows.forEach(e => histSeen.add(hashLog(e)));
     histFrom = rows[rows.length - 1].seq;
   }
@@ -11846,25 +11888,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (k > histLast) histLast = k;
       if (!histSeen.has(h)) { histSeen.add(h); add.push(e); }
     });
-    if (add.length) {
-      await histWrite(add, 'add');
-      if (document.getElementById('ivhModal')?.classList.contains('open')) {
-        const db = await ivhDB(), req = db.transaction('logs').objectStore('logs').getAll();
-        await new Promise((res, rej) => { req.onsuccess = res; req.onerror = () => rej(req.error); });
-        ivhAll = req.result.reverse().sort((a, b) => (b.at > a.at) - (b.at < a.at));
-        ivhBuildGroups(); ivhRender();
-      }
-    }
-    await kv('readwrite', s => s.put(histLast, 'hist2'));
+    if (add.length) await histWrite(add, 'add');
+    await kv('readwrite', s => s.put(histLast, 'hist'));
   }
 
   const followers = {};
   function follow(url, job) { followers[url.split('/nkhwms/')[1].split('.json')[0]] = { url, job }; }
   function refresh(name) {   // đọc lại 1 nhánh khi có tín hiệu thay đổi
     const f = followers[name];
-    if (f) (name === 'hist' ? hq : xq)(async () => {
+    if (f) xq(async () => {
       let u = f.url;
-      if (name === 'hist') u += '?orderBy=%22%24key%22' + (histLast ? '&startAt=%22' + (parseInt(histLast, 10) - 3600000) + '%22' : '');
+      if (name === 'hist') u += '?orderBy=%22%24key%22' + (histLast ? '&startAt=%22' + (parseInt(histLast, 10) - 86400000) + '%22' : '');
       const r = await fetch(u, { cache: 'no-store' });
       if (!r.ok) throw new Error('Firebase trả lỗi ' + r.status);
       await f.job(Object.entries(await r.json() || {}), true);
@@ -11932,7 +11966,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     async () => {
       const out = {};
       for (const r of await trashAll()) {
-        if (!r.u) { const { id, ...e } = r; r.u = (r.at || 0) + '_' + String(syncHash(J(sort(e)))).replace(/[^A-Za-z0-9]/g, ''); await trashTx('readwrite', s => s.put(r)); }
+        if (!r.u) { const { id, ...e } = r; r.u = (r.at || 0) + '_' + String(wmsHash(J(sort(e)))).replace(/[^A-Za-z0-9]/g, ''); await trashTx('readwrite', s => s.put(r)); }
         const { id, ...rest } = r; out[r.u] = rest;
       }
       return out;
@@ -11954,22 +11988,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   async function startExtra() {
     for (const c of others) await c.start();
     docsKnown = await kv('readonly', s => s.get('docs')) || [];
-    histLast = await kv('readonly', s => s.get('hist2')) || '';
+    histLast = await kv('readonly', s => s.get('hist')) || '';
     follow(node('docm'), async (items, first) => {
       if (first) docsRemote = Object.fromEntries(items);
       else items.forEach(([id, t]) => { if (docsRemote) docsRemote[id] = t; });
       for (const [id, t] of items) await docPull(id, t);
     });
     follow(node('hist'), histPull);
-    const oWrite = ivhWrite;   // có dòng lịch sử mới thì gửi ngay
-    ivhWrite = async function () { const r = await oWrite.apply(this, arguments); hq(histFlush); return r; };
-    let hbusy = false;
-    setInterval(() => { if (hbusy || !getSessionUser()) return; hbusy = true; hq(histFlush).then(() => hbusy = false); }, 3000);
     let busy = false;
     setInterval(() => {
       if (busy || !getSessionUser()) return;
       busy = true;
-      xq(async () => { await docFlush(); for (const c of others) await c.flush(); warned = ''; }).then(() => busy = false);
+      xq(async () => { await histFlush(); await docFlush(); for (const c of others) await c.flush(); warned = ''; }).then(() => busy = false);
     }, 3000);
   }
 
@@ -12008,11 +12038,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function receive(ev) {
     const { path, data } = JSON.parse(ev.data);
     if (path === '/' && ev.type === 'put') Object.keys(followers).forEach(refresh);
-    else (path === '/' ? Object.keys(data || {}) : [path.slice(1)]).forEach(k => {
-      if (!k.startsWith('_sig_')) return;
-      const t = path === '/' ? data[k] : data, rows = k === '_sig_hist' && t && JSON.parse(t).rows;
-      if (rows) hq(() => histPull(Object.entries(rows))); else refresh(k.slice(5));
-    });
+    else (path === '/' ? Object.keys(data || {}) : [path.slice(1)]).forEach(k => { if (k.startsWith('_sig_')) refresh(k.slice(5)); });
     q(async () => {
       let list;
       if (path === '/' && ev.type === 'put') { if (!data) return; list = [...new Set([...Object.keys(shadow), ...Object.keys(data)])].map(k => [k, data[k] || null]); }
@@ -12496,22 +12522,38 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       onOrderLineInput = scoped(onOrderLineInput);
       renderOrderLines = scoped(renderOrderLines);
 
-      /* Danh sách gợi ý: chỉ đưa vào trình duyệt tối đa LIMIT mã khớp với chữ đang gõ */
-      let all = [];
+      /* Danh sách gợi ý: chỉ đưa vào trình duyệt tối đa LIMIT mã khớp với chữ đang gõ
+         (đơn xuất, Transfer nhiều mã, Transfer 1 mã) */
+      const LISTS = ['orderMaterialList', 'btMaterialList', 'transferMaterialList'];
       function filterList(e) {
         const inp = e.target;
-        if (!inp || !inp.getAttribute || inp.getAttribute('list') !== 'orderMaterialList') return;
-        const dl = document.getElementById('orderMaterialList');
+        const id = inp && inp.getAttribute && inp.getAttribute('list');
+        if (!LISTS.includes(id)) return;
+        const dl = document.getElementById(id);
         if (!dl.dataset.filtered) {   // danh sách đầy đủ vừa được tạo lại khi mở form
-          all = Array.from(dl.options, o => ({ o, text: (o.value + '\n' + o.textContent).toLowerCase() }));
+          dl._all = Array.from(dl.options, o => ({ o, text: (o.value + '\n' + o.textContent).toLowerCase() }));
           resetCache();
         }
         const q = inp.value.trim().toLowerCase();
-        const hit = [];
+        const all = dl._all || [], hit = [];
         for (let i = 0; i < all.length && hit.length < LIMIT; i++) if (all[i].text.includes(q)) hit.push(all[i].o);
         dl.replaceChildren(...hit);
         dl.dataset.filtered = '1';
       }
+
+      /* Form Transfer: dùng bộ nhớ tạm như form đơn xuất (kết quả tính không đổi) */
+      btMaterial = scoped(btMaterial);
+      btRender = scoped(btRender);
+      btHints = scoped(btHints);
+      btFillRowQty = scoped(btFillRowQty);
+      onTransferMaterialInput = scoped(onTransferMaterialInput);
+      updateTransferHint = scoped(updateTransferHint);
+      const oOpenBulk = scoped(openBulkTransfer);
+      openBulkTransfer = function () {
+        delete document.getElementById('btMaterialList').dataset.filtered;
+        resetCache();
+        return oOpenBulk.apply(this, arguments);
+      };
       document.addEventListener('focusin', filterList, true);
       document.addEventListener('input', filterList, true);
       /* openOrderModal ghi lại innerHTML => bỏ cờ để lấy lại danh sách mới */
@@ -12841,7 +12883,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 (function () {
   const top = document.querySelector('.topbar');
   if (!top) return;
-  const OVERLAY = '.modal-backdrop, .am-modal-bg, #cbModal, #dupModal';
+  const OVERLAY = '.modal-backdrop, .am-modal-bg, #cbModal, #dupModal, #adModal';
   const CLOSE = '.modal-close, .cb-x, [data-dup="close"], button[onclick="amCloseGroup()"]';
   const dock = document.createElement('div');
   dock.id = 'mfDock';
@@ -12865,7 +12907,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     b.type = 'button';
     b.title = 'Mở lại: ' + name;
     b.setAttribute('aria-label', b.title);
-    b.innerHTML = '<i class="' + (icon ? icon.className : 'fa-solid fa-window-restore') + '"></i>';
+    b.innerHTML = '<i class="' + (el.dataset.mfIcon || (icon ? icon.className : 'fa-solid fa-window-restore')) + '"></i>';
     b.onclick = () => restore(el);
     if (document.activeElement) document.activeElement.blur();
     items.set(el, b);
@@ -12874,6 +12916,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     document.body.classList.add('mf-has');
     if (document.body.classList.contains('topbar-hidden')) toggleTopbar(false);
   }
+
+  window.mfMinimize = minimize;
 
   /* Gắn nút (–) ngay trước nút ✕; form đơn xuất đã có sẵn nên bỏ qua */
   function addButtons() {
@@ -15677,6 +15721,494 @@ function macBadge(btn, n) {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Stock Card');
     XLSX.writeFile(wb, `WMS_StockCard_${mat.replace(/[^\w-]+/g, '_')}_${dateKeyOf(new Date().toISOString())}.xlsx`);
+  };
+})();
+</script>
+  <!-- ===== [Mới] Quản trị dữ liệu (chỉ admin): dung lượng Firebase + xóa toàn bộ dữ liệu ===== -->
+  <style>
+    body:not(.role-admin) #adBtn { display: none !important; }
+    #adModal { position: fixed; inset: 0; z-index: 9100; display: none; place-items: center; padding: 14px; background: rgba(15,23,42,.32); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+    #adModal.open { display: grid; }
+    #adModal .ad-box { width: min(420px, 100%); max-height: 94vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: rgba(246,246,248,.92); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); color: #1d1d1f; border: 1px solid rgba(255,255,255,.8); box-shadow: 0 0 0 .5px rgba(0,0,0,.22), 0 30px 70px -12px rgba(0,0,0,.45); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
+    #adModal .ad-box.is-max { width: min(620px, 100%); }
+    #adModal .ad-title { position: relative; display: flex; align-items: center; gap: 8px; padding: 11px 14px; background: linear-gradient(#f4f4f6, #e6e6ea); border-bottom: 1px solid #d1d1d6; }
+    #adModal .ad-title h3 { position: absolute; left: 76px; right: 76px; margin: 0; text-align: center; font-size: 13px; font-weight: 700; }
+    #adModal .ad-dot { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: .5px solid rgba(0,0,0,.18); cursor: pointer; position: relative; z-index: 1; font: 700 9px/11px sans-serif; color: transparent; }
+    #adModal .ad-title:hover .ad-dot { color: rgba(0,0,0,.55); }
+    #adModal #adClose { background: #ff5f57; } #adModal #adMin { background: #febc2e; } #adModal #adMax { background: #28c840; }
+    #adModal .ad-body { overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    #adModal .ad-card { display: flex; flex-direction: column; gap: 9px; padding: 13px; border-radius: 12px; background: #fff; border: 1px solid #e5e5ea; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+    #adModal .ad-card h4 { margin: 0; font-size: 13px; font-weight: 700; }
+    #adModal .ad-bar { display: flex; gap: 2px; height: 16px; padding: 2px; border-radius: 999px; background: #e5e5ea; box-shadow: inset 0 1px 3px rgba(0,0,0,.18); }
+    #adModal .ad-bar > i { position: relative; display: block; height: 100%; width: 0; overflow: hidden; border-radius: 999px; transition: width .6s ease; }
+    #adModal .ad-bar > i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.85) 50%, transparent 70%); transform: translateX(-100%); animation: adShine 2.2s ease-in-out infinite; }
+    #adModal #adBarUsed { flex: none; background: linear-gradient(#5ac8fa, #007aff); box-shadow: 0 0 9px 1px rgba(0,122,255,.75); }
+    #adModal #adBar { flex: 1; background: linear-gradient(#6ee787, #28c840); box-shadow: 0 0 9px 1px rgba(40,200,64,.6); }
+    @keyframes adShine { 60%, 100% { transform: translateX(100%); } }
+    @media (prefers-reduced-motion: reduce) { #adModal .ad-bar > i::after { animation: none; } }
+    #adModal .ad-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #adModal .ad-legend div { padding: 7px 10px; border-radius: 9px; background: #f5f5f7; }
+    #adModal .ad-legend small { display: flex; align-items: center; gap: 6px; color: #6e6e73; }
+    #adModal .ad-legend small::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+    #adModal .ad-legend b { display: block; margin-top: 2px; font-size: 16px; font-variant-numeric: tabular-nums; }
+    #adModal .ad-legend span { color: #6e6e73; font-size: 11.5px; }
+    #adModal .ad-note { color: #6e6e73; font-size: 12px; }
+    #adModal input { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid #d1d1d6; border-radius: 7px; font: inherit; background: #fff; color: #1d1d1f; box-shadow: inset 0 1px 2px rgba(0,0,0,.05); }
+    #adModal input:focus { outline: 0; border-color: #007aff; box-shadow: 0 0 0 3px rgba(0,122,255,.3); }
+    #adModal .ad-btn { padding: 7px 12px; border: .5px solid rgba(0,0,0,.18); border-radius: 7px; font: inherit; font-weight: 600; cursor: pointer; background: linear-gradient(#fff, #f6f6f7); color: #1d1d1f; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+    #adModal .ad-btn:active { filter: brightness(.94); }
+    #adModal .ad-btn:focus-visible, #adModal .ad-dot:focus-visible { outline: 3px solid rgba(0,122,255,.5); }
+    #adModal .ad-btn.ad-danger { background: linear-gradient(#ff6961, #ff3b30); color: #fff; }
+    #adModal .ad-btn:disabled { opacity: .45; cursor: default; }
+
+    /* ===== Liquid glass ===== */
+    #adModal { background: rgba(30,27,75,.22); -webkit-backdrop-filter: blur(6px) saturate(160%); backdrop-filter: blur(6px) saturate(160%); }
+    #adModal .ad-box { width: min(380px, 100%); border-radius: 30px; border: 1px solid rgba(255,255,255,.75); background: radial-gradient(120% 70% at 0% 0%, rgba(96,165,250,.45), transparent 60%), radial-gradient(100% 70% at 100% 25%, rgba(196,132,252,.38), transparent 62%), radial-gradient(110% 70% at 40% 100%, rgba(251,146,160,.32), transparent 65%), rgba(255,255,255,.55); -webkit-backdrop-filter: blur(34px) saturate(190%); backdrop-filter: blur(34px) saturate(190%); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.5), 0 30px 70px -16px rgba(30,27,75,.5); }
+    #adModal .ad-box.is-max { width: min(520px, 100%); }
+    #adModal .ad-title { background: none; border: 0; padding: 14px 16px 6px; }
+    #adModal .ad-body { padding: 8px 12px 12px; gap: 10px; }
+    #adModal .ad-card { border-radius: 22px; background: linear-gradient(135deg, rgba(255,255,255,.68), rgba(255,255,255,.3)); border: 1px solid rgba(255,255,255,.8); box-shadow: inset 0 1px 0 #fff, 0 8px 22px -10px rgba(30,27,75,.28); }
+    #adModal .ad-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #adModal .ad-legend div { border-radius: 16px; background: rgba(255,255,255,.5); box-shadow: inset 0 1px 0 #fff; }
+    #adModal .ad-bar { background: rgba(255,255,255,.55); box-shadow: inset 0 1px 4px rgba(30,27,75,.22), 0 1px 0 #fff; }
+    #adModal .ad-btn { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 15px; color: #007aff; border: 1px solid rgba(255,255,255,.9); background: linear-gradient(145deg, rgba(255,255,255,.95), rgba(255,255,255,.4)); box-shadow: inset 0 1px 0 #fff, 0 6px 14px -5px rgba(30,27,75,.38); transition: transform .15s ease; }
+    #adModal .ad-btn:not(:disabled):hover { transform: scale(1.08); }
+    #adModal .ad-btn:not(:disabled):active { transform: scale(.95); }
+    #adModal #adCheck:disabled i { animation: adSpin 1s linear infinite; }
+    @keyframes adSpin { to { transform: rotate(360deg); } }
+    #adModal .ad-btn.ad-danger { color: #fff; background: linear-gradient(145deg, #ff7b72, #ff2d55); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 0 14px rgba(255,45,85,.55); }
+    #adModal .ad-btn.ad-danger:disabled { box-shadow: none; }
+    #adModal .ad-field { position: relative; display: block; }
+    #adModal .ad-field > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #6e6e73; pointer-events: none; z-index: 1; }
+    #adModal .ad-field input { padding: 9px 14px 9px 38px; border-radius: 999px; border: 1px solid rgba(255,255,255,.9); background: rgba(255,255,255,.55); box-shadow: inset 0 1px 3px rgba(30,27,75,.12); }
+    #adModal .ad-row { display: flex; align-items: center; gap: 10px; }
+    #adModal .ad-row .ad-field { flex: 1; }
+    #adModal .ad-chart { display: flex; align-items: center; gap: 14px; }
+    #adModal .ad-donut { position: relative; flex: none; width: 148px; height: 148px; }
+    #adModal .ad-donut svg { width: 100%; height: 100%; overflow: visible; }
+    #adModal .ad-donut circle { fill: none; stroke-width: 15; transition: stroke-dasharray .7s ease; }
+    #adModal .ad-donut .ad-track { stroke: rgba(255,255,255,.65); }
+    #adModal .ad-donut #adBar { filter: drop-shadow(0 0 3px rgba(142,142,147,.55)); }
+    #adModal .ad-donut #adBarUsed { filter: drop-shadow(0 0 5px rgba(0,122,255,.9)); }
+    #adModal .ad-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #adModal .ad-center b { font-size: 19px; font-variant-numeric: tabular-nums; }
+    #adModal .ad-center small { color: #6e6e73; }
+    #adModal .ad-chart .ad-legend { flex: 1; min-width: 0; grid-template-columns: 1fr; }
+    /* Biểu đồ bên trái, 2 ô số liệu bằng nhau bên phải, cao bằng biểu đồ */
+    #adModal .ad-chart { align-items: stretch; gap: 16px; padding: 4px 2px; }
+    #adModal .ad-donut { width: 140px; height: 140px; align-self: center; }
+    #adModal .ad-chart .ad-legend { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 8px; }
+    #adModal .ad-chart .ad-legend div { display: flex; flex-direction: column; justify-content: center; padding: 8px 14px; border-left: 4px solid var(--c); text-align: left; }
+    #adModal .ad-chart .ad-legend small::before { display: none; }
+    #adModal .ad-chart .ad-legend b { margin: 1px 0; font-size: 18px; line-height: 1.25; }
+    #adModal .ad-chart .ad-legend span { line-height: 1.3; }
+    #adModal .ad-note:empty { display: none; }
+    #adModal .ad-head h4 { line-height: 40px; }
+    /* Giữ thanh dọc bên trái hiển thị rõ khi mở bảng */
+    @media screen {
+      body:not(.topbar-hidden):not(:has(#loginOverlay:not(.hidden))):has(#adModal.open) .topbar { display: flex !important; z-index: 10001 !important; }
+      body:not(.topbar-hidden):has(#adModal.open) #adModal { padding-left: 55px; }
+    }
+    /* Messenger, Ghi chú, Thùng rác mở đè lên trên bảng quản trị */
+    body:has(#adModal.open:not(.mf-hide)) :is(#hgmWin, #macNotes, #macTrash):not(#_a):not(#_b) { z-index: 10002 !important; }
+  
+    /* Giao diện thẻ "Xóa tất cả dữ liệu": kiểu macOS Tahoe, pastel, thu gọn được (chỉ CSS) */
+    #adModal .ad-card.ad-wipe { position: relative; flex-shrink: 0; gap: 9px; padding: 12px; border-radius: 26px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; background: linear-gradient(150deg, rgba(255,228,233,.82), rgba(255,241,230,.7) 50%, rgba(237,233,254,.78)); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); border: 1px solid rgba(255,255,255,.9); box-shadow: inset 0 1px 1px #fff, inset 0 -1px 1px rgba(255,255,255,.7), 0 10px 28px -14px rgba(136,84,120,.45); }
+    #adModal input.ad-toggle { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) > :not(.ad-head, .ad-toggle) { display: none; }
+    #adModal .ad-wipe h4 { flex: 1; color: #9f4458 !important; font-size: 14px; }
+    #adModal .ad-wipe h4 label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; user-select: none; }
+    #adModal .ad-wipe h4 label > .fa-triangle-exclamation { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 12px; background: linear-gradient(160deg, #ffd9df, #ffc2cd); color: #b4435a; box-shadow: inset 0 1px 1px #fff; }
+    #adModal .ad-wipe .ad-chev { margin-left: auto; padding: 4px; color: #b98a98; font-size: 12px; transition: transform .25s; }
+    #adModal .ad-wipe:has(.ad-toggle:checked) .ad-chev { transform: rotate(180deg); }
+    #adModal .ad-wipe:has(.ad-toggle:focus-visible) { outline: 3px solid rgba(139,123,216,.6); }
+    #adModal .ad-wipe #adBackup { color: #4a6fb5; background: linear-gradient(160deg, #e8f1ff, #d3e3ff); border: 1px solid #fff; box-shadow: inset 0 1px 1px #fff, 0 3px 10px -4px rgba(74,111,181,.5); }
+    #adModal .ad-wipe .ad-note { padding: 10px 13px; border-radius: 16px; background: rgba(255,244,214,.75); color: #80602a; line-height: 1.55; }
+    #adModal .ad-wipe .ad-field { --bg: #e9e2ff; --fg: #6b55b8; }
+    #adModal .ad-wipe .ad-field:has(#adFbPass) { --bg: #ffe8cc; --fg: #a96a1f; }
+    #adModal .ad-wipe .ad-field:has(#adWord) { --bg: #ffdde4; --fg: #b4435a; }
+    #adModal .ad-wipe .ad-field > i { left: 6px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--bg); color: var(--fg); font-size: 13px; }
+    #adModal .ad-wipe .ad-field input { min-height: 42px; padding-left: 46px; border-radius: 999px; background: rgba(255,255,255,.72); border: 1px solid #fff; box-shadow: inset 0 1px 3px rgba(136,84,120,.12); }
+    #adModal .ad-wipe .ad-field input:focus { border-color: var(--fg); box-shadow: 0 0 0 4px var(--bg); }
+    #adModal .ad-wipe .ad-btn.ad-danger { width: 44px; height: 44px; font-size: 16px; color: #8f2440; background: linear-gradient(160deg, #ffc4cf, #ff9fb0); border: 1px solid rgba(255,255,255,.9); box-shadow: inset 0 1px 1px #fff, 0 6px 14px -6px rgba(180,67,90,.6); }
+    #adModal .ad-wipe .ad-btn.ad-danger:disabled { opacity: 1; color: #b3a7b5; background: rgba(255,255,255,.55); box-shadow: inset 0 1px 1px #fff; }
+    #adModal .ad-wipe #adErr { color: #b4234a !important; font-weight: 600; font-size: 12.5px; }
+    #adModal .ad-wipe #adErr:not(:empty) { padding: 8px 13px; border-radius: 14px; background: #ffe0e7; }
+    #adModal .ad-wipe #adErr:empty { display: none; }
+    @media (prefers-reduced-motion: reduce) { #adModal .ad-wipe .ad-chev { transition: none; } }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) { padding: 4px 10px; border-radius: 18px; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) #adBackup { display: none; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 { font-size: 12.5px; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 label { min-height: 30px; gap: 8px; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 label > .fa-triangle-exclamation { width: 24px; height: 24px; border-radius: 8px; font-size: 11px; }
+  
+    /* Liquid Glass cho biểu đồ dung lượng (chỉ CSS) */
+    #adModal .ad-card .ad-chart { padding: 12px; gap: 14px; border-radius: 26px; background: radial-gradient(90% 90% at 10% 10%, rgba(186,224,255,.75), transparent 65%), radial-gradient(90% 90% at 95% 95%, rgba(226,228,234,.75), transparent 65%), rgba(255,255,255,.4); border: 1px solid rgba(255,255,255,.9); box-shadow: inset 1px 1px 1px #fff, inset -1px -1px 2px rgba(255,255,255,.8), 0 10px 26px -14px rgba(70,80,160,.45); }
+    #adModal .ad-chart .ad-donut { width: 140px; height: 140px; border-radius: 50%; background: linear-gradient(145deg, rgba(255,255,255,.75), rgba(255,255,255,.2)); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: inset 1px 1px 2px #fff, inset -2px -2px 4px rgba(255,255,255,.7), 0 10px 22px -8px rgba(70,80,160,.4); }
+    #adModal .ad-chart .ad-donut svg { transform: scale(.87); }
+    #adModal .ad-chart .ad-donut .ad-track { stroke: rgba(120,130,180,.13); }
+    #adModal .ad-chart #adGradLeft stop:first-child { stop-color: #e3e5ea; }
+    #adModal .ad-chart #adGradLeft stop:last-child { stop-color: #c7cbd3; }
+    #adModal .ad-chart #adGradUsed stop:first-child { stop-color: #a8ddff; }
+    #adModal .ad-chart #adGradUsed stop:last-child { stop-color: #6bb8f5; }
+    #adModal .ad-chart .ad-donut #adBar { filter: drop-shadow(0 1px 2px rgba(120,125,140,.3)); }
+    #adModal .ad-chart .ad-donut #adBarUsed { filter: drop-shadow(0 0 5px rgba(107,184,245,.75)); }
+    #adModal .ad-chart .ad-center { inset: 32px; border-radius: 50%; background: linear-gradient(160deg, rgba(255,255,255,.9), rgba(255,255,255,.35)); box-shadow: inset 0 1px 1px #fff, 0 4px 12px -5px rgba(70,80,160,.35); }
+    #adModal .ad-chart .ad-center b { font-size: 17px; color: #27305a; }
+    #adModal .ad-chart .ad-legend div { --tint: rgba(196,224,255,.6); position: relative; padding: 9px 14px; border: 1px solid rgba(255,255,255,.95); border-radius: 20px; background: linear-gradient(135deg, rgba(255,255,255,.85), var(--tint)); box-shadow: inset 1px 1px 1px #fff, inset -1px -1px 2px rgba(255,255,255,.7), 0 6px 14px -9px rgba(70,80,160,.55); }
+    #adModal .ad-chart .ad-legend div:last-child { --tint: rgba(218,221,228,.65); }
+    #adModal .ad-chart .ad-legend small::before { display: block; width: 9px; height: 9px; }
+    #adModal .ad-chart .ad-legend div:last-child small::before { background: #b4b9c3; box-shadow: 0 0 6px #b4b9c3; }
+    #adModal .ad-chart .ad-legend b { color: #27305a; }
+    #adModal .ad-chart .ad-legend div:first-child small::before { background: #6bb8f5; box-shadow: 0 0 6px #6bb8f5; }
+  </style>
+  <div id="adModal" data-mf-icon="fa-solid fa-database" role="dialog" aria-modal="true" aria-label="Quản trị dữ liệu">
+    <div class="ad-box">
+      <div class="ad-title">
+        <button type="button" class="ad-dot" id="adClose" title="Đóng" aria-label="Đóng">×</button>
+        <button type="button" class="ad-dot" id="adMin" title="Thu nhỏ vào thanh dọc" aria-label="Thu nhỏ vào thanh dọc">−</button>
+        <button type="button" class="ad-dot" id="adMax" title="Phóng to" aria-label="Phóng to">+</button>
+        <h3>Quản trị dữ liệu</h3>
+      </div>
+      <div class="ad-body">
+        <section class="ad-card">
+          <div class="ad-head"><h4><i class="fa-solid fa-cloud" style="color:#007aff"></i> Dung lượng Firebase</h4><button type="button" class="ad-btn" id="adCheck" title="Tính lại" aria-label="Tính lại"><i class="fa-solid fa-rotate"></i></button></div>
+          <div class="ad-chart">
+            <div class="ad-donut" id="adMeter" role="img" aria-label="Dung lượng Firebase">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <defs>
+                  <linearGradient id="adGradLeft" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8d8de"/><stop offset="1" stop-color="#a1a1a9"/></linearGradient>
+                  <linearGradient id="adGradUsed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset="1" stop-color="#0060ff"/></linearGradient>
+                </defs>
+                <circle class="ad-track" cx="60" cy="60" r="48"/>
+                <g transform="rotate(-90 60 60)">
+                  <circle id="adBar" cx="60" cy="60" r="48" pathLength="100" stroke="url(#adGradLeft)" stroke-dasharray="0 100"/>
+                  <circle id="adBarUsed" cx="60" cy="60" r="48" pathLength="100" stroke="url(#adGradUsed)" stroke-dasharray="0 100"/>
+                </g>
+              </svg>
+              <div class="ad-center"><b id="adCenterPct">—</b><small>Còn lại</small></div>
+            </div>
+            <div class="ad-legend">
+              <div style="--c:#007aff"><small>Đã sử dụng</small><b id="adUsedPct">—</b><span id="adUsedMb"></span></div>
+              <div style="--c:#8e8e93"><small>Còn lại</small><b id="adLeftPct">—</b><span id="adLeftMb"></span></div>
+            </div>
+          </div>
+          <div class="ad-note" id="adUse"></div>
+        </section>
+        <section class="ad-card ad-wipe">
+          <input type="checkbox" class="ad-toggle" id="adWipeOpen" aria-label="Hiện phần xóa tất cả dữ liệu">
+          <div class="ad-head"><h4 style="color:#d70015"><label for="adWipeOpen"><i class="fa-solid fa-triangle-exclamation"></i> Xóa tất cả dữ liệu <i class="fa-solid fa-chevron-down ad-chev" aria-hidden="true"></i></label></h4><button type="button" class="ad-btn" id="adBackup" title="Lưu file backup trước" aria-label="Lưu file backup trước"><i class="fa-solid fa-download"></i></button></div>
+          <div class="ad-note">Xóa dữ liệu trên máy này, trên Firebase và trên các máy khác khi chúng kết nối. Tài khoản đăng nhập được giữ lại. Không hoàn tác được.</div>
+          <label class="ad-field"><i class="fa-solid fa-user-shield"></i><input type="password" id="adPerm" placeholder="Mật khẩu phân quyền (admin)" aria-label="Mật khẩu phân quyền" autocomplete="new-password"></label>
+          <label class="ad-field"><i class="fa-solid fa-key"></i><input type="password" id="adFbPass" placeholder="Mật khẩu Firebase" aria-label="Mật khẩu Firebase" autocomplete="new-password"></label>
+          <div class="ad-row">
+            <label class="ad-field"><i class="fa-solid fa-keyboard"></i><input type="text" id="adWord" placeholder="Gõ XOA để xác nhận" aria-label="Gõ XOA để xác nhận" autocomplete="off"></label>
+            <button type="button" class="ad-btn ad-danger" id="adWipe" title="Xóa tất cả dữ liệu" aria-label="Xóa tất cả dữ liệu" disabled><i class="fa-solid fa-trash-can"></i></button>
+          </div>
+          <div id="adErr" style="color:#d70015"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <script>
+  (function () {
+    const FB = window.NKH_FB, LIMIT = 1e9;   // gói Spark: 1 GB lưu trữ
+    const MARK = 'wmsResetAt';
+    const $ = id => document.getElementById(id);
+    const isAdmin = () => { const u = getSessionUser(); return !!u && String(u.role).trim().toLowerCase() === 'admin'; };
+    const node = p => `${FB.databaseURL}/nkhwms${p ? '/' + p : ''}.json`;
+    const DBS = {
+      ProWMS_InvHistory: { logs: { keyPath: 'seq', autoIncrement: true } },
+      ProWMS_InboundDocs: { meta: { keyPath: 'id' }, blobs: { keyPath: 'id' } },
+      ProWMS_Stocktake: { kv: { keyPath: 'k' } },
+      ProWMS_Trash: { t: { keyPath: 'id', autoIncrement: true } },
+      ProWMS_Live: { kv: undefined }
+    };
+
+    function clearDB(name) {
+      return new Promise((res, rej) => {
+        const q = indexedDB.open(name, 1);
+        q.onupgradeneeded = () => Object.entries(DBS[name]).forEach(([s, o]) => q.result.createObjectStore(s, o));
+        q.onsuccess = () => {
+          const stores = Object.keys(DBS[name]), tx = q.result.transaction(stores, 'readwrite');
+          stores.forEach(s => tx.objectStore(s).clear());
+          tx.oncomplete = () => { q.result.close(); res(); };
+          tx.onerror = tx.onabort = () => rej(tx.error);
+        };
+        q.onerror = () => rej(q.error);
+      });
+    }
+
+    /* Xóa dữ liệu trên máy này (giữ đăng nhập và tùy chọn giao diện) */
+    let wiping = false;
+    async function wipeLocal(mark) {
+      wiping = true;
+      ['wmsLive', 'wmsLiveRT', 'wmsCloudAutoPass', 'wmsCloudSig', 'wmsCloudStamp', 'wms_mac_notes_v1'].forEach(k => localStorage.removeItem(k));
+      state = structuredClone(DEFAULT_DATA);
+      await idbPutState(state);
+      for (const name of Object.keys(DBS)) await clearDB(name);
+      localStorage.setItem(MARK, mark);
+      location.reload();
+    }
+
+    /* Máy khác: thấy mốc xóa mới thì tự xóa dữ liệu của mình */
+    async function checkReset() {
+      if (wiping) return;
+      try {
+        const r = await fetch(node('reset'), { cache: 'no-store' });
+        const mark = r.ok && await r.json();
+        if (mark && String(mark) !== localStorage.getItem(MARK)) await wipeLocal(String(mark));
+      } catch (e) { console.warn('Kiểm tra lệnh xóa:', e.message); }
+    }
+    checkReset();
+    setInterval(checkReset, 10000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReset(); });
+    window.addEventListener('storage', e => { if (e.key === MARK) location.reload(); });
+
+    function paint(used) {   // null = chưa có số liệu
+      const ok = used !== null;
+      const u = ok ? Math.min(100, used / LIMIT * 100) : 0, mb = v => (v / 1e6).toFixed(2) + ' MB';
+      const arc = ok ? Math.max(u, 1.5) : 0;   // phần rất nhỏ vẫn nhìn thấy được
+      $('adBarUsed').style.display = ok ? '' : 'none';
+      $('adBarUsed').setAttribute('stroke-dasharray', `${arc} 100`);
+      const rest = ok ? Math.max(0, 100 - arc - 1.6) : 0;
+      $('adBar').style.display = rest ? '' : 'none';
+      $('adBar').setAttribute('stroke-dasharray', `${rest} 100`);
+      $('adBar').setAttribute('stroke-dashoffset', -(arc + .8));
+      
+      $('adUsedPct').textContent = ok ? u.toFixed(2) + '%' : '—';
+      $('adCenterPct').textContent = $('adLeftPct').textContent = ok ? (100 - u).toFixed(2) + '%' : '—';
+      $('adUsedMb').textContent = ok ? mb(used) : '';
+      $('adLeftMb').textContent = ok ? mb(Math.max(0, LIMIT - used)) : '';
+      $('adMeter').setAttribute('aria-label', ok ? `Đã dùng ${u.toFixed(2)}%, còn lại ${(100 - u).toFixed(2)}%` : 'Chưa có số liệu dung lượng');
+    }
+    async function measure() {
+      if (!isAdmin()) return;
+      $('adUse').textContent = 'Đang tính…'; $('adCheck').disabled = true;
+      try {
+        const r = await fetch(node(''), { cache: 'no-store' });
+        if (!r.ok) throw new Error('Firebase trả lỗi ' + r.status);
+        paint((await r.arrayBuffer()).byteLength);
+        $('adUse').textContent = 'Tổng dung lượng gói: 1.000 MB';
+      } catch (e) { paint(null); $('adUse').textContent = 'Không tính được: ' + e.message; }
+      $('adCheck').disabled = false;
+    }
+
+    async function wipeAll() {
+      if (!isAdmin()) return;
+      const err = $('adErr'), btn = $('adWipe');
+      err.textContent = ''; btn.disabled = true;
+      try {
+        const perm = $('adPerm').value, pass = $('adFbPass').value;
+        if (!perm || !pass) throw new Error('Nhập đủ 2 mật khẩu.');
+        const a = await (await fetch(AUTH_URL, { method: 'POST', body: JSON.stringify({ action: 'listUsers', username: getSessionUser().username.toLowerCase(), permPassword: perm }) })).json();
+        if (!a.ok || !a.users) throw new Error(a.message || 'Sai mật khẩu phân quyền.');
+        const s = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + FB.apiKey, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: FB.email, password: pass, returnSecureToken: true }) });
+        if (!s.ok) throw new Error('Sai mật khẩu Firebase.');
+        const token = (await s.json()).idToken;
+        if (!confirm('XÓA TẤT CẢ DỮ LIỆU? Thao tác này không hoàn tác được.')) { btn.disabled = false; return; }
+        const mark = new Date().toISOString();
+        const body = { reset: mark };
+        ['meta', 'manifest', 'parts', 'live', 'files', 'docm', 'hist', 'kiemke', 'trash', 'notes'].forEach(k => body[k] = null);
+        wiping = true;
+        const r = await fetch(node('') + '?writeSizeLimit=unlimited&auth=' + token, { method: 'PATCH', body: JSON.stringify(body) });
+        if (!r.ok) throw new Error('Không xóa được trên Firebase (lỗi ' + r.status + '). Dữ liệu trên máy chưa bị xóa.');
+        await wipeLocal(mark);
+      } catch (e) { wiping = false; err.textContent = e.message; btn.disabled = false; }
+    }
+
+    const modal = $('adModal');
+    const close = () => { modal.classList.remove('open'); ['adPerm', 'adFbPass', 'adWord'].forEach(i => $(i).value = ''); $('adErr').textContent = ''; $('adWipe').disabled = true; };
+    $('adClose').onclick = close;
+    $('adMin').onclick = () => window.mfMinimize(modal);
+    $('adMax').onclick = () => modal.querySelector('.ad-box').classList.toggle('is-max');
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+    $('adCheck').onclick = measure;
+    $('adWipe').onclick = wipeAll;
+    $('adWord').oninput = () => $('adWipe').disabled = $('adWord').value.trim().toUpperCase() !== 'XOA';
+    $('adBackup').onclick = () => document.querySelector('#cbModal [data-cb=save]').click();
+
+    const open = document.createElement('button');
+    open.type = 'button'; open.className = 'user-chip'; open.id = 'adBtn'; open.style.cursor = 'pointer';
+    open.title = 'Quản trị dữ liệu';
+    open.innerHTML = '<span class="tb-ico"><i class="fa-solid fa-database"></i></span><span class="tb-lbl">Quản trị dữ liệu</span>';
+    open.onclick = () => { if (!isAdmin()) return showToast('Chỉ admin mới có quyền này.', 'error'); close(); modal.classList.add('open'); measure(); };
+    document.getElementById('logoutBtn').before(open);
+    window.wmsApplyRole && window.wmsApplyRole();
+  })();
+  </script>
+<!-- ===== Gộp "Sao lưu Firebase" và "Quản trị dữ liệu" thành 1 nhóm đổ xuống ===== -->
+<style>
+  body .topbar #tbGroup #dataSub { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px 20px; padding: 4px; border-radius: 20px; background: rgba(255,255,255,.45); box-shadow: inset 0 1px 1px #fff; }
+  body .topbar #tbGroup #dataSub[hidden] { display: none !important; }
+  body .topbar #tbGroup #dataMenuBtn .tb-ico { background: linear-gradient(160deg, #e9e2ff, #cfe0ff); }
+  body .topbar #tbGroup #dataMenuBtn .tb-ico i { color: #5b4bb0; }
+  body .topbar #tbGroup #dataMenuBtn .dm-chev { margin-left: auto; font-size: 11px; transition: transform .2s; }
+  body .topbar #tbGroup #dataMenuBtn[aria-expanded="true"] .dm-chev { transform: rotate(180deg); }
+  @media (prefers-reduced-motion: reduce) { body .topbar #tbGroup #dataMenuBtn .dm-chev { transition: none; } }
+</style>
+<script>
+(function () {
+  const cb = document.getElementById('cbBtn'), ad = document.getElementById('adBtn');
+  const first = cb || ad;
+  if (!first) return;
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'user-chip'; btn.id = 'dataMenuBtn'; btn.style.cursor = 'pointer';
+  btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'dataSub');
+  btn.innerHTML = '<span class="tb-ico"><i class="fa-solid fa-server"></i></span><span class="tb-lbl">Dữ liệu</span><i class="fa-solid fa-chevron-down dm-chev" aria-hidden="true"></i>';
+  const sub = document.createElement('div');
+  sub.id = 'dataSub'; sub.hidden = true;
+  first.before(btn, sub);
+  [cb, ad].forEach(b => b && sub.appendChild(b));   // chuyển nút cũ vào nhóm, giữ nguyên sự kiện click
+  btn.onclick = () => { sub.hidden = !sub.hidden; btn.setAttribute('aria-expanded', String(!sub.hidden)); };
+})();
+</script>
+<!-- ===== Chi tiết dung lượng Firebase (chỉ đọc, không sửa/xóa dữ liệu) ===== -->
+<style>
+  #adModal .ad-card:has(#adUse) { flex-shrink: 0; }
+  #adModal .dt-tools { display: flex; gap: 8px; }
+  #adModal #adExcelBtn { color: #1e7a4a; }
+  #adModal #adDetail:empty { display: none; }
+  #adModal #adDetail { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  #adModal .dt-row { padding: 7px 12px; border-radius: 14px; background: linear-gradient(90deg, rgba(168,221,255,.5) var(--w), rgba(228,230,235,.55) var(--w)); }
+  #adModal .dt-row div { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+  #adModal .dt-row b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #adModal .dt-row small { color: #6e6e73; }
+</style>
+<script>
+(function () {
+  const use = document.getElementById('adUse'), FB = window.NKH_FB;
+  if (!use || !FB) return;
+  const btn = document.createElement('button'), box = document.createElement('div');
+  const xls = document.createElement('button'), tools = document.createElement('span');
+  const icon = (b, id, fa, label) => { b.type = 'button'; b.id = id; b.className = 'ad-btn'; b.title = label; b.setAttribute('aria-label', label); b.innerHTML = `<i class="fa-solid ${fa}"></i>`; };
+  icon(btn, 'adDetailBtn', 'fa-list-ul', 'Xem chi tiết dung lượng');
+  icon(xls, 'adExcelBtn', 'fa-file-excel', 'Tải Excel chi tiết dung lượng');
+  box.id = 'adDetail';
+  use.after(box);
+  const check = document.getElementById('adCheck');
+  tools.className = 'dt-tools';
+  check.before(tools);
+  tools.append(btn, xls, check);
+  const size = v => new TextEncoder().encode(JSON.stringify(v)).length;
+  const mb = n => (n / 1e6).toFixed(2) + ' MB';
+
+  const NAMES = { files: 'Đồng bộ: nội dung chứng từ (files)', hist: 'Đồng bộ: lịch sử tồn kho (hist)', docm: 'Đồng bộ: thông tin chứng từ (docm)' };
+
+  async function collect() {
+      const r = await fetch(`${FB.databaseURL}/nkhwms.json`, { cache: 'no-store' });
+      if (!r.ok) throw new Error('Firebase trả lỗi ' + r.status);
+      const text = await r.text(), data = JSON.parse(text) || {};
+      const total = new TextEncoder().encode(text).length;
+      const rows = [], detail = [];
+      const item = (group, key, bytes) => detail.push({ group, key, bytes });
+      const row = (name, bytes, note) => { if (bytes) rows.push({ name, bytes, note }); };
+
+      const parts = data.parts || {};
+      const m = data.manifest ? JSON.parse(data.manifest) : { main: [], files: [] };
+      const main = new Set(m.main || []);
+      const files = new Set((m.files || []).flatMap(f => f.parts));
+      let a = 0, b = 0, c = 0, extra = 0;
+      Object.entries(parts).forEach(([id, v]) => {
+        const n = size(v) + size(id) + 2;
+        if (main.has(id)) a += n; else if (files.has(id)) b += n; else { c += n; extra++; }
+        const file = (m.files || []).find(f => f.parts.includes(id));
+        item(main.has(id) ? 'Sao lưu: dữ liệu kho' : file ? 'Sao lưu: chứng từ đính kèm' : 'Mảnh thừa', 'parts/' + id + (file ? ' (file ' + file.id + ')' : ''), n);
+      });
+      row('Sao lưu: dữ liệu kho', a, `${main.size} mảnh`);
+      row('Sao lưu: chứng từ đính kèm', b, `${(m.files || []).length} file`);
+      row('Mảnh thừa không còn dùng', c, `${extra} mảnh, có thể từ lần đẩy bị lỗi hoặc đang đẩy dở`);
+      Object.entries(data.live || {}).forEach(([k, v]) => {
+        const list = v && typeof v === 'object' ? Object.entries(v) : [['', v]];
+        list.forEach(([id, x]) => item('Đồng bộ tức thời: ' + k, 'live/' + k + (id && '/' + id), size(x) + size(id) + 2));
+      });
+      Object.entries(data).forEach(([k, v]) => { if (k !== 'parts' && k !== 'live') item('Khác', k, size(v)); });
+      const live = {};
+      Object.entries(data.live || {}).forEach(([k, v]) => { const g = k.split('~')[0]; live[g] = (live[g] || 0) + size(v) + size(k) + 2; });
+      Object.entries(live).forEach(([g, n]) => row('Đồng bộ tức thời: ' + g, n, 'Bản riêng, nằm ngoài bản sao lưu'));
+      Object.entries(data).forEach(([k, v]) => { if (k !== 'parts' && k !== 'live') row(NAMES[k] || 'Khác: ' + k, size(v), ''); });
+      const rest = total - rows.reduce((t, x) => t + x.bytes, 0);
+      row('Tên khóa và cấu trúc', Math.max(0, rest), '');
+      rows.sort((x, y) => y.bytes - x.bytes);
+      detail.sort((x, y) => y.bytes - x.bytes);
+      return { total, rows, detail };
+  }
+
+  function show({ total, rows }) {
+      box.textContent = '';
+      rows.forEach(x => {
+        const el = document.createElement('div'), top = document.createElement('div');
+        const name = document.createElement('span'), val = document.createElement('b'), note = document.createElement('small');
+        const pct = total ? x.bytes / total * 100 : 0;
+        el.className = 'dt-row'; el.style.setProperty('--w', pct + '%');
+        name.textContent = x.name; val.textContent = `${mb(x.bytes)} (${pct.toFixed(1)}%)`;
+        note.textContent = x.note;
+        top.append(name, val); el.append(top, note); box.append(el);
+      });
+      const sum = document.createElement('small');
+      sum.textContent = 'Tổng: ' + mb(total);
+      box.append(sum);
+  }
+
+  function excel({ total, rows, detail }) {
+    if (!window.XLSX) throw new Error('Chưa tải được thư viện Excel.');
+    const wb = XLSX.utils.book_new();
+    const sheet = (name, head, body, widths) => {
+      const ws = XLSX.utils.aoa_to_sheet([head, ...body]);
+      ws['!cols'] = widths.map(wch => ({ wch }));
+      ws['!autofilter'] = { ref: ws['!ref'] };
+      head.forEach((_, c) => ws[XLSX.utils.encode_cell({ r: 0, c })].s = { font: { bold: true }, fill: { fgColor: { rgb: 'CFE8FF' } } });
+      body.forEach((line, r) => line.forEach((v, c) => { if (typeof v === 'number') ws[XLSX.utils.encode_cell({ r: r + 1, c })].z = head[c] === '%' ? '0.00%' : head[c] === 'MB' ? '#,##0.000' : '#,##0'; }));
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    };
+    const nums = n => [n, n / 1e6, total ? n / total : 0];
+
+    /* Sheet tóm tắt: vì sao ra tổng dung lượng này */
+    const sum = test => rows.filter(x => test(x.name)).reduce((t, x) => t + x.bytes, 0);
+    const mbs = n => (n / 1e6).toFixed(2) + ' MB';
+    const docBackup = sum(n => n === 'Sao lưu: chứng từ đính kèm'), dataBackup = sum(n => n === 'Sao lưu: dữ liệu kho');
+    const docSync = sum(n => n === NAMES.files || n === NAMES.docm), histSync = sum(n => n === NAMES.hist);
+    const liveSync = sum(n => n.startsWith('Đồng bộ tức thời')), waste = sum(n => n.startsWith('Mảnh thừa'));
+    const struct = sum(n => n === 'Tên khóa và cấu trúc'), backup = docBackup + dataBackup;
+    const other = total - backup - docSync - histSync - liveSync - waste - struct;
+    const groups = [
+      ['1. Bản sao lưu: chứng từ đính kèm', docBackup, 'File đính kèm được đổi sang dạng chữ (base64), lớn hơn file gốc khoảng 1/3.'],
+      ['1. Bản sao lưu: dữ liệu kho', dataBackup, 'Dữ liệu kho, lịch sử, kiểm kê, thùng rác tại lần đẩy gần nhất.'],
+      ['2. Đồng bộ tức thời: chứng từ', docSync, 'Cùng loại chứng từ ở trên nhưng được lưu thêm một bản riêng để đồng bộ giữa các máy.'],
+      ['2. Đồng bộ tức thời: lịch sử', histSync, 'Lịch sử tồn kho lưu riêng từng dòng, ngoài bản nằm trong sao lưu.'],
+      ['2. Đồng bộ tức thời: dữ liệu', liveSync, 'Dữ liệu đang dùng, lưu riêng từng mục để đồng bộ.'],
+      ['3. Mảnh thừa', waste, 'Mảnh sao lưu không còn được dùng.'],
+      ['4. Tên khóa và cấu trúc', struct, 'Phần chênh lệch do tên khóa, dấu ngăn cách của JSON.'],
+      ['5. Khác', Math.max(0, other), 'Các mục nhỏ còn lại.']
+    ].filter(g => g[1] > 0);
+    sheet('Tom tat', ['Nhóm', 'MB', '%', 'Giải thích'], [
+      ...groups.map(([name, n, why]) => [name, n / 1e6, total ? n / total : 0, why]),
+      ['TỔNG ĐANG DÙNG', total / 1e6, 1, 'Toàn bộ nhánh nkhwms trên Firebase.'],
+      ['', '', '', ''],
+      ['KẾT LUẬN', '', '', `File .json tải về chỉ tương ứng nhóm 1 (khoảng ${mbs(backup)} trên Firebase).`],
+      ['', '', '', `Nhóm 2 (khoảng ${mbs(docSync + histSync + liveSync)}) là bản thứ hai phục vụ đồng bộ tức thời, không cộng vào file .json.`],
+      ['', '', '', 'Vì vậy chứng từ và lịch sử đang nằm ở cả hai nơi. Không tự xóa trên Firebase: ứng dụng còn dùng cả hai.']
+    ], [40, 12, 10, 100]);
+    sheet('Tong hop', ['Phần', 'Ghi chú', 'Byte', 'MB', '%'], [...rows.map(x => [x.name, x.note, ...nums(x.bytes)]), ['Tổng', '', ...nums(total)]], [34, 52, 16, 12, 10]);
+    sheet('Chi tiet', ['Nhóm', 'Mục', 'Byte', 'MB', '%'], detail.map(x => [x.group, x.key, ...nums(x.bytes)]), [34, 60, 16, 12, 10]);
+    XLSX.writeFile(wb, `Dung_luong_Firebase_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }
+
+  const run = job => async () => {
+    btn.disabled = xls.disabled = true; box.textContent = 'Đang tính…';
+    try { job(await collect()); }
+    catch (e) { box.textContent = 'Không tính được: ' + e.message; }
+    btn.disabled = xls.disabled = false;
+  };
+  btn.onclick = run(show);
+  xls.onclick = async () => {   // chỉ tải file, không mở bảng chi tiết
+    btn.disabled = xls.disabled = true;
+    showToast('Đang tạo file Excel…', 'info');
+    try { excel(await collect()); }
+    catch (e) { showToast('Không tải được Excel: ' + e.message, 'error'); }
+    btn.disabled = xls.disabled = false;
   };
 })();
 </script>
