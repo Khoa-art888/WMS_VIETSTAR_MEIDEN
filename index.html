@@ -1238,6 +1238,7 @@
           </table>
         </div>
         <datalist id="orderMaterialList"></datalist>
+        <div class="ol-toolbar">
         <button type="button" class="btn btn-outline btn-sm" style="margin-top:12px" onclick="addOrderLine()" title="Thêm dòng hàng" aria-label="Thêm dòng hàng">
           <i class="fa-solid fa-plus"></i> Thêm dòng hàng
         </button>
@@ -1247,14 +1248,15 @@
         <button type="button" class="btn btn-outline btn-sm" id="btnRemoveNoStock" onclick="removeNoStockLines()" style="margin-top:12px;margin-left:8px;color:var(--danger);border-color:var(--danger);display:none" title="Xóa tất cả dòng có Material không còn tồn kho">
           <i class="fa-solid fa-trash-can"></i><span id="btnRemoveNoStockCount" style="display:none"></span>
         </button>
+        </div>
         <input type="file" id="orderFileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleOrderImport(event)" />
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-outline" id="btnPendingExport" onclick="openPendingExport()" title="Danh sách hàng chờ xuất"><i class="fa-solid fa-hourglass-half"></i> DS hàng chờ xuất <span id="btnPendingExportCount"></span></button>
         <button type="button" class="btn btn-outline" id="btnNoStockLog" onclick="openNoStockLog()" style="display:none" title="Danh sách Material không có tồn đã xóa, theo DO"><i class="fa-solid fa-clipboard-list"></i> DS không có tồn <span id="btnNoStockLogCount"></span></button>
         <button type="button" class="btn btn-outline" id="btnPickDo" onclick="openOrderDoModal()" title="Chọn DO để lưu đơn xuất"><i class="fa-solid fa-list-check"></i> Chọn DO <span id="btnPickDoCount"></span></button>
         <button type="button" class="btn btn-outline" onclick="closeOrderModal()" title="Hủy" aria-label="Hủy"><i class="fa-solid fa-xmark"></i>Hủy</button>
         <button type="button" class="btn btn-outline" id="btnDeleteDraft" onclick="deleteOrderDraft()" style="display:none;color:var(--danger)" title="Xóa bản nháp đơn xuất đã lưu"><i class="fa-solid fa-trash-can"></i> Xóa bản nháp</button>
+        <button type="button" class="btn btn-outline" id="btnPendingExport" onclick="openPendingExport()" title="Danh sách hàng chờ xuất"><i class="fa-solid fa-hourglass-half"></i> DS hàng chờ xuất <span id="btnPendingExportCount"></span></button>
         <button type="button" class="btn btn-outline" onclick="openDraftPreview()" title="Xem trước phiếu xuất kho rồi lưu tạm (chưa tạo đơn xuất, chưa ghi vào Outbound)"><i class="fa-regular fa-bookmark"></i> Lưu bản nháp</button>
         <button type="button" class="btn btn-primary" onclick="saveOutboundOrder()" title="Lưu đơn xuất"><i class="fa-solid fa-floppy-disk"></i> Lưu đơn xuất</button>
       </div>
@@ -3571,6 +3573,30 @@
       document.getElementById('orderModal').classList.remove('open');
     }
 
+    /* [Mới] Tự cập nhật form tạo đơn khi Inventory được bổ sung tồn (kể cả đồng bộ từ máy khác).
+       Chỉ gọi lại đúng hàm tra cứu sẵn có, không đổi cách tính tồn. */
+    let orderStockSig = null;
+    function orderStockCheck() {
+      const modal = document.getElementById('orderModal');
+      if (!modal || !modal.classList.contains('open')) { orderStockSig = null; return; }
+      let h = 0;
+      const mix = t => { for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; };
+      (state.inventory || []).forEach(x => mix(`${x.material}|${x.location}|${x.qtySys};`));
+      (state.outbound || []).forEach(x => mix(`${x.material}|${x.location}|${x.qtyPick};`));
+      if (h === orderStockSig) return;
+      orderStockSig = h;
+      let mats = null;
+      orderLines.forEach((l, i) => {
+        if (!l.material || l.matched) return;
+        const code = normKey(l.material);
+        mats = mats || getStockMaterials();
+        if (mats.some(m => normKey(m.material) === code)) onOrderLineInput(i, 'material', l.material);
+      });
+      orderLines.forEach((_, i) => updateOrderHint(i));
+      renderOrderDoPicker();
+    }
+    setInterval(orderStockCheck, 700); // dự phòng khi dữ liệu đổi từ máy/tab khác
+
     function lineAvailAtLoc(l) {
       if (!l.matched || !l.loc) return 0;
       const e = getStockLocations(l.matched).find(x => x.key === normKey(l.loc));
@@ -3782,6 +3808,19 @@
       renderOrderLines();
     }
 
+    /* [Mới] Người thực hiện: chỉ đọc phiên đăng nhập và hiển thị, không ảnh hưởng tồn kho */
+    function orderActorName() {
+      try {
+        const u = JSON.parse(localStorage.getItem('wms_session_user_v2'));
+        return u ? String(u.name || u.username || '') : '';
+      } catch (e) { return ''; }
+    }
+    function orderActorHtml(o) {
+      const bu = [...new Set((o.pickBuBy || []).map(x => x.name).filter(Boolean))];
+      return `<div style="margin-top:4px;font-size:12px;color:#64748b"><i class="fa-solid fa-user"></i> ${o.createdBy ? `<b>${escapeHtml(o.createdBy)}</b>` : 'Chưa ghi nhận'}</div>`
+        + (bu.length ? `<div style="font-size:12px;color:#64748b"><i class="fa-solid fa-boxes-packing"></i> Pick bù: <b>${escapeHtml(bu.join(', '))}</b></div>` : '');
+    }
+
     async function saveOutboundOrder() {
       const dtVal = document.getElementById('orderDateTime').value;
       if (!dtVal) { showToast('Vui lòng chọn ngày giờ xuất!', 'error'); return; }
@@ -3871,7 +3910,8 @@
           exportedAt: exportedAt.toISOString(),
           doNo,
           lines,
-          shortages: g.shortages
+          shortages: g.shortages,
+          createdBy: orderActorName()
         };
         state.outboundOrders.unshift(order);
         openOrderDates.add(dateKeyOf(order.exportedAt));
@@ -4035,7 +4075,7 @@
               return `
                 <tr data-oid="${o.id}">
                   <td>${isOrderShort(o) ? `<i class="fa-solid fa-triangle-exclamation ord-short-ico" title="Đơn đang pick thiếu"></i> ` : ''}<span class="code-badge">${escapeHtml(o.code)}</span>${isOrderShort(o) ? `<span class="ord-short-tag">THIẾU</span>` : ''}${o.doNo ? `<div style="font-size:12px;margin-top:3px">DO: ${peDoLink(o.doNo)}</div>` : ''}${doProgressHtml(o)}</td>
-                  <td>${escapeHtml(fmtDateTime(o.exportedAt))}</td>
+                  <td>${escapeHtml(fmtDateTime(o.exportedAt))}${orderActorHtml(o)}</td>
                   <td class="num" style="text-align:center">${o.lines.length}</td>
                   <td class="num" style="text-align:center">${total.toLocaleString()}</td>
                   <td>
@@ -4106,6 +4146,7 @@
       });
 
       order.lines.push(...newLines);
+      if (newLines.length) (order.pickBuBy = order.pickBuBy || []).push({ name: orderActorName(), at: new Date().toISOString() });
       [...newLines].reverse().forEach(l => {
         state.outbound.unshift({
           id: `o_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -5763,21 +5804,27 @@
       loc.forEach((lm, k) => { for (const v of lm.values()) if (v > 0) { out.add(k); break; } });
       return out;
     }
+    function amRk(r) { return r.key || r.material; }
     function amNoStockList() {
       const want = new Set([...(state.alertPick || []), ...Object.keys(state.alertOrders || {})]);
       if (!want.size) return [];
       const stocked = amStockedKeys();
       const inInv = new Set((state.inventory || []).map(x => normKey(x.material)));
       const seen = new Set(), out = [];
+      const byBase = new Map();
+      want.forEach(key => { const base = key.split('#~')[0]; if (!byBase.has(base)) byBase.set(base, []); byBase.get(base).push(key); });
       (state.master || []).forEach(m => {
         const k = normKey(m.material);
-        if (!want.has(k) || seen.has(k) || stocked.has(k)) return;
+        if (!byBase.has(k) || seen.has(k)) return;
         seen.add(k);
-        out.push({ material: String(m.material).trim(), description: m.description || '', basicMat: m.basicMat || '', status: inInv.has(k) ? 'Đã hết tồn' : 'Chưa có trong tồn kho' });
+        byBase.get(k).forEach(key => {
+          if (stocked.has(k) && !(state.alertPick || []).includes(key)) return;
+          out.push({ key, material: String(m.material).trim(), description: m.description || '', basicMat: m.basicMat || '', status: stocked.has(k) ? 'Còn tồn kho' : inInv.has(k) ? 'Đã hết tồn' : 'Chưa có trong tồn kho' });
+        });
       });
       /* [Mới] Mã mới thêm nằm trên đầu (theo thứ tự trong state.alertPick); mã không có trong danh sách thêm xếp cuối theo A-Z */
       const pos = new Map((state.alertPick || []).map((k, i) => [k, i]));
-      const at = r => pos.has(normKey(r.material)) ? pos.get(normKey(r.material)) : Infinity;
+      const at = r => pos.has(normKey(amRk(r))) ? pos.get(normKey(amRk(r))) : Infinity;
       return out.sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)) || a.material.localeCompare(b.material));
     }
     const amMeta = {
@@ -5798,7 +5845,7 @@
       if (amModalKey === 'done') return list;
       const q = amModalKey === 'nostock' ? amSearch.trim().toLowerCase() : '';
       return list.filter(r => (!q || [r.material, r.description, r.basicMat].join(' ').toLowerCase().includes(q))
-        && (amModalFilter === 'all' || (amModalFilter === 'ordered') === !!amOrderOf(r.material)));
+        && (amModalFilter === 'all' || (amModalFilter === 'ordered') === !!amOrderOf(amRk(r))));
     }
     function amOrderChip(m) {
       const o = amOrderOf(m);
@@ -5855,15 +5902,15 @@
     }
     async function amPickAdd(keys) {
       const byKey = new Map(amPickIndex.map(e => [e.k, e]));
-      const stocked = amStockedKeys();
-      const have = new Set(amNoStockList().map(r => normKey(r.material)));
-      const added = [], inStock = [], missing = [], dup = [];
+      const have = new Set(amNoStockList().map(r => normKey(amRk(r))));
+      const added = [], missing = [];
       [...new Set(keys)].forEach(k => {
         const e = byKey.get(k);
-        if (!e) missing.push(k);
-        else if (stocked.has(k)) inStock.push(e.material);
-        else if (have.has(k)) dup.push(e.material);
-        else added.push(e);
+        if (!e) { missing.push(k); return; }
+        let key = k, n = 1;
+        while (have.has(key)) key = k + '#~' + (++n);
+        if (key !== k) { delete (state.alertRemarks || {})[key]; delete (state.alertQty || {})[key]; }
+        added.push({ ...e, k: key });
       });
       const short = a => a.slice(0, 3).join(', ') + (a.length > 3 ? ` và ${a.length - 3} mã khác` : '');
       if (added.length) state.alertPick = [...new Set([...added.map(e => e.k), ...(state.alertPick || [])])];
@@ -5877,18 +5924,14 @@
       amPickSuggest('');
       /* [Mới] Báo lý do ngay dưới ô nhập (thông báo góc màn hình bị cửa sổ này che) */
       const notes = [];
-      if (inStock.length) notes.push(`Mã đang còn tồn kho nên không thêm: ${short(inStock)}`);
       if (missing.length) notes.push(`Không có trong Master data: ${short(missing)}`);
-      if (dup.length) notes.push(`Đã có trong danh sách: ${short(dup)}`);
       const box = document.getElementById('amPickSug');
       if (box && notes.length && !added.length) {
         box.innerHTML = notes.map(t => `<div style="padding:8px 12px;font-size:12.5px;color:#dc2626">${escapeHtml(t)}</div>`).join('');
         box.style.display = 'block';
         input?.select();
       }
-      if (inStock.length) showToast(`Mã đang còn tồn kho nên không thêm: ${short(inStock)}`, 'warning');
       if (missing.length) showToast(`Không có trong Master data: ${short(missing)}`, 'error');
-      if (dup.length) showToast(`Đã có trong danh sách: ${short(dup)}`, 'info');
       if (!added.length) return;
       amModalFilter = 'all';
       amRenderModal(false);   // [Tăng tốc] vẽ dòng mới trước, lưu dữ liệu sau
@@ -5901,6 +5944,26 @@
     /* [Mới] Cột Ngày giờ thêm + Remark (lưu riêng ở state.alertPickAt / state.alertRemarks) */
     const amAddedText = m => { const t = (state.alertPickAt || {})[normKey(m)]; return t ? fmtDateTime(t) : ''; };
     const amRemarkOf = m => (state.alertRemarks || {})[normKey(m)] || '';
+    /* [Mới] Qty (state.alertQty) + chỉnh sửa Ngày giờ thêm */
+    const amQtyOf = m => (state.alertQty || {})[normKey(m)] ?? '';
+    function amQtySet(m, v) {
+      state.alertQty = state.alertQty || {};
+      const k = normKey(m);
+      if (v !== '' && Number(v) >= 0) state.alertQty[k] = Number(v); else delete state.alertQty[k];
+      saveState();
+    }
+    function amAddedInput(m) {
+      const t = (state.alertPickAt || {})[normKey(m)];
+      if (!t) return '';
+      const d = new Date(t);
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    }
+    function amAddedSet(m, v) {
+      state.alertPickAt = state.alertPickAt || {};
+      const k = normKey(m), d = new Date(v);
+      if (v && !isNaN(d)) state.alertPickAt[k] = d.toISOString(); else delete state.alertPickAt[k];
+      saveState();
+    }
     let amRemarkTimer = null;
     function amRemarkSet(m, v, now) {
       state.alertRemarks = state.alertRemarks || {};
@@ -5930,7 +5993,7 @@
       amSetOrdered([m], on).then(() => showToast(on ? `Đã báo đặt vật tư ${m}.` : `Đã bỏ trạng thái đặt của ${m}.`, 'success'));
     }
     function amBulkOrder(on) {
-      const mats = amVisible().filter(r => !!amOrderOf(r.material) !== on).map(r => r.material);
+      const mats = amVisible().filter(r => !!amOrderOf(amRk(r)) !== on).map(amRk);
       if (!mats.length) { showToast(on ? 'Tất cả vật tư đang hiển thị đã ở trạng thái Đã đặt.' : 'Không có vật tư nào để bỏ trạng thái đặt.', 'info'); return; }
       if (amModalKey === 'nostock' && !confirm(`${on ? 'Đánh dấu Đã đặt' : 'Bỏ đánh dấu'} cho ${mats.length.toLocaleString()} vật tư?`)) return;
       amSetOrdered(mats, on).then(() => showToast(on ? `Đã báo đặt ${mats.length} vật tư.` : `Đã bỏ trạng thái đặt của ${mats.length} vật tư.`, 'success'));
@@ -5939,7 +6002,7 @@
     /* Đã nhận hàng -> hoàn tất: ghi thời gian nhận + tổng thời gian từ lúc đặt, chuyển sang danh sách hoàn tất */
     async function amReceive(materials) {
       const g = window.amGroups || {};
-      const find = m => { const k = normKey(m); for (const key of ['red', 'yellow', 'green', 'out', 'nostock']) { const r = (g[key] || []).find(x => normKey(x.material) === k); if (r) return r; } return null; };
+      const find = m => { const k = normKey(m); for (const key of ['red', 'yellow', 'green', 'out', 'nostock']) { const r = (g[key] || []).find(x => normKey(amRk(x)) === k); if (r) return r; } return null; };
       state.alertDone = state.alertDone || [];
       const nowIso = new Date().toISOString(), nowMs = Date.now();
       let n = 0;
@@ -5948,7 +6011,7 @@
         const r = find(m) || {};
         state.alertDone.unshift({
           id: `ad_${nowMs}_${Math.random().toString(36).slice(2, 6)}${n}`,
-          material: r.material || m, description: r.description || '', basicMat: r.basicMat || '',
+          material: r.material || m.split('#~')[0], description: r.description || '', basicMat: r.basicMat || '',
           orderedAt: o.at, receivedAt: nowIso, leadMs: Math.max(0, nowMs - new Date(o.at).getTime())
         });
         delete state.alertOrders[k]; n++;
@@ -5959,9 +6022,9 @@
       amAfterChange();
       return n;
     }
-    function amReceiveOne(m) { amReceive([m]).then(n => n && showToast(`Đã nhận hàng ${m} – chuyển vào danh sách Hoàn tất.`, 'success')); }
+    function amReceiveOne(m) { amReceive([m]).then(n => n && showToast(`Đã nhận hàng ${m.split('#~')[0]} – chuyển vào danh sách Hoàn tất.`, 'success')); }
     function amBulkReceive() {
-      const mats = amVisible().filter(r => amOrderOf(r.material)).map(r => r.material);
+      const mats = amVisible().filter(r => amOrderOf(amRk(r))).map(amRk);
       if (!mats.length) { showToast('Không có vật tư nào ở trạng thái Đã đặt để xác nhận nhận hàng.', 'info'); return; }
       amReceive(mats).then(n => showToast(`Đã nhận hàng ${n} vật tư – chuyển vào danh sách Hoàn tất.`, 'success'));
     }
@@ -5977,14 +6040,14 @@
     function amExportGroup() {
       const list = amVisible();
       if (!list.length) { showToast('Không có dữ liệu để xuất ra Excel!', 'error'); return; }
-      const st = r => { const o = amOrderOf(r.material); return [o ? 'Đã đặt' : 'Chưa đặt', o ? fmtDateTime(o.at) : '']; };
+      const st = r => { const o = amOrderOf(amRk(r)); return [o ? 'Đã đặt' : 'Chưa đặt', o ? fmtDateTime(o.at) : '']; };
       let headers, rows;
       if (amModalKey === 'done') {
         headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Thời gian đặt', 'Thời gian nhận', 'Tổng thời gian', 'Tổng thời gian (giờ)'];
         rows = list.map(r => [r.material, r.description, r.basicMat, fmtDateTime(r.orderedAt), fmtDateTime(r.receivedAt), amDur(r.leadMs), Math.round(r.leadMs / 36000) / 100]);
       } else if (amModalKey === 'nostock') {
-        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Tình trạng tồn', 'Ngày giờ thêm', 'Remark', 'Trạng thái đặt', 'Thời gian báo đặt'];
-        rows = list.map(r => [r.material, r.description, r.basicMat, r.status, amAddedText(r.material), amRemarkOf(r.material), ...st(r)]);
+        headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Tình trạng tồn', 'Qty', 'Ngày giờ thêm', 'Remark', 'Trạng thái đặt', 'Thời gian báo đặt'];
+        rows = list.map(r => [r.material, r.description, r.basicMat, r.status, amQtyOf(amRk(r)), amAddedText(amRk(r)), amRemarkOf(amRk(r)), ...st(r)]);
       } else if (amModalKey === 'out') {
         headers = ['Material', 'Material Description(EN)', 'Basic Mat.', 'Qty (Sys) tổng', 'Tổng đã xuất', 'Hết tồn từ', 'Số ngày hết', 'Trạng thái đặt', 'Thời gian báo đặt'];
         rows = list.map(r => [r.material, r.description, r.basicMat, r.sys, r.picked, fmtDateTime(new Date(r.outAt).toISOString()), r.outDays, ...st(r)]);
@@ -6031,11 +6094,11 @@
               <td><button class="am-act am-act-undo" onclick="amDeleteDone('${escapeHtml(r.id)}')" title="Xóa bản ghi"><i class="fa-solid fa-trash"></i> Xóa</button></td></tr>`).join('')}</tbody></table>`
             : '<div class="am-out-empty" style="color:#64748b">Chưa có vật tư nào hoàn tất. Bấm "Đã nhận" ở vật tư đã đặt khi hàng về.</div>'}</div>`;
       } else {
-        const oc = all.filter(r => !!amOrderOf(r.material)).length;
+        const oc = all.filter(r => !!amOrderOf(amRk(r))).length;
         let head, rowFn;
         if (key === 'nostock') {
-          head = '<th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Tình trạng tồn</th><th>Ngày giờ thêm</th><th style="min-width:200px">Remark</th>';
-          rowFn = r => `<td><span class="code-badge">${escapeHtml(r.material)}</span></td><td>${escapeHtml(r.description)}</td><td>${escapeHtml(r.basicMat)}</td><td><span class="am-pill am-pill-red">${r.status}</span></td><td style="white-space:nowrap">${escapeHtml(amAddedText(r.material) || '—')}</td><td><input type="text" class="am-remark" data-m="${escapeHtml(r.material)}" value="${escapeHtml(amRemarkOf(r.material))}" placeholder="Nhập ghi chú..." aria-label="Remark" oninput="amRemarkSet(this.dataset.m,this.value)" onchange="amRemarkSet(this.dataset.m,this.value,true)" onkeydown="if(event.key==='Enter')this.blur()" /></td>`;
+          head = '<th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th>Tình trạng tồn</th><th>Qty</th><th>Ngày giờ thêm</th><th style="min-width:200px">Remark</th>';
+          rowFn = r => `<td><span class="code-badge">${escapeHtml(r.material)}</span></td><td>${escapeHtml(r.description)}</td><td>${escapeHtml(r.basicMat)}</td><td><span class="am-pill ${r.status === 'Còn tồn kho' ? 'am-pill-green' : 'am-pill-red'}">${r.status}</span></td><td><input type="number" min="0" step="any" class="am-edit am-qty" data-m="${escapeHtml(amRk(r))}" value="${escapeHtml(String(amQtyOf(amRk(r))))}" aria-label="Qty" onchange="amQtySet(this.dataset.m,this.value)" /></td><td><input type="datetime-local" class="am-edit" data-m="${escapeHtml(amRk(r))}" value="${amAddedInput(amRk(r))}" aria-label="Ngày giờ thêm" onchange="amAddedSet(this.dataset.m,this.value)" /></td><td><input type="text" class="am-remark" data-m="${escapeHtml(amRk(r))}" value="${escapeHtml(amRemarkOf(amRk(r)))}" placeholder="Nhập ghi chú..." aria-label="Remark" oninput="amRemarkSet(this.dataset.m,this.value)" onchange="amRemarkSet(this.dataset.m,this.value,true)" onkeydown="if(event.key==='Enter')this.blur()" /></td>`;
         } else if (key === 'out') {
           head = '<th>Material</th><th>Material Description(EN)</th><th>Basic Mat.</th><th class="num">Qty (Sys) tổng</th><th class="num">Tổng đã xuất</th><th>Hết tồn từ</th><th class="num">Số ngày hết</th>';
           rowFn = r => `<td><span class="code-badge">${escapeHtml(r.material)}</span></td><td>${escapeHtml(r.description)}</td><td>${escapeHtml(r.basicMat)}</td><td class="num">${r.sys.toLocaleString()}</td><td class="num">${r.picked.toLocaleString()}</td><td style="white-space:nowrap">${escapeHtml(fmtDateTime(new Date(r.outAt).toISOString()))}</td><td class="num"><span class="am-days">${r.outDays} ngày</span></td>`;
@@ -6044,17 +6107,17 @@
           rowFn = r => `<td><span class="code-badge">${escapeHtml(r.material)}</span></td><td>${escapeHtml(r.description)}</td><td>${escapeHtml(r.basicMat)}</td><td class="num">${r.high ? `<span class="am-hot"><i class="fa-solid fa-arrow-trend-up"></i> ${r.freq.toLocaleString()}</span>` : r.freq.toLocaleString()}</td><td class="num"><b class="am-remain am-remain-${r.level}">${r.remain.toLocaleString()}</b></td><td><div class="am-meter"><div class="am-bar"><i class="al-fill-${r.level}" style="width:${r.pct}%"></i></div><span class="am-pct am-pct-${r.level}">${fmtPct(r.pct)}%</span></div></td>`;
         }
         head += '<th>Trạng thái</th><th style="min-width:150px">Thao tác</th>';
-        const stCell = r => { const o = amOrderOf(r.material); return o
+        const stCell = r => { const o = amOrderOf(amRk(r)); return o
           ? `<td style="white-space:nowrap"><span class="am-pill am-pill-green"><i class="fa-solid fa-cart-shopping"></i> Đã đặt</span><div class="am-sub">${escapeHtml(fmtDateTime(o.at))} · chờ ${escapeHtml(amDur(Date.now() - new Date(o.at).getTime()))}</div></td>`
           : `<td><span class="am-pill am-pill-gray">Chưa đặt</span></td>`; };
-        const actCell = r => { const o = !!amOrderOf(r.material), e = escapeHtml(r.material); return o
+        const actCell = r => { const o = !!amOrderOf(amRk(r)), e = escapeHtml(amRk(r)); return o
           ? `<td style="white-space:nowrap"><button class="am-act am-act-recv" data-m="${e}" onclick="amReceiveOne(this.dataset.m)" title="Hàng đã về – hoàn tất"><i class="fa-solid fa-circle-check"></i> Đã nhận</button> <button class="am-act am-act-undo" data-m="${e}" onclick="amToggleOrder(this.dataset.m)" title="Bỏ trạng thái đã đặt"><i class="fa-solid fa-rotate-left"></i> Hủy</button></td>`
           : `<td><button class="am-act" data-m="${e}" onclick="amToggleOrder(this.dataset.m)" title="Báo đã đặt vật tư"><i class="fa-solid fa-cart-shopping"></i> Đã đặt</button>${key === 'nostock' ? ` <button class="am-act am-act-undo" data-m="${e}" onclick="amPickRemove(this.dataset.m)" title="Bỏ khỏi danh sách"><i class="fa-solid fa-xmark"></i> Bỏ</button>` : ''}</td>`; };
         const seg = (f, t) => `<button class="am-seg ${amModalFilter === f ? 'on' : ''}" onclick="amSetFilter('${f}')">${t}</button>`;
         m.querySelector('.am-modal').innerHTML = headBar(`${all.length} vật tư · ${oc} đã đặt (chờ nhận hàng)`) + `
           <div class="am-modal-tools">
-            ${key === 'nostock' ? `<div style="flex:1 1 100%;position:relative"><input type="text" id="amPickInput" autocomplete="off" placeholder="Gõ mã Material (hoặc mô tả) để thêm từ Master data..." oninput="amPickInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();amPickEnter(this.value)}" onpaste="amPickPaste(event)" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;font-size:13px" /><div id="amPickSug" style="display:none;position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:5;max-height:260px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.18)"></div></div>` : ''}
-            <div class="am-segs">${seg('all', 'Tất cả (' + all.length + ')')}${seg('pending', 'Chưa đặt (' + (all.length - oc) + ')')}${seg('ordered', 'Đã đặt (' + oc + ')')}</div>
+            ${key === 'nostock' ? `<div style="flex:0 1 320px;position:relative"><input type="text" id="amPickInput" autocomplete="off" placeholder="Gõ mã Material (hoặc mô tả) để thêm từ Master data..." oninput="amPickInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();amPickEnter(this.value)}" onpaste="amPickPaste(event)" style="width:100%;box-sizing:border-box;padding:5px 10px;height:32px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:12.5px" /><div id="amPickSug" style="display:none;position:absolute;left:0;width:min(460px,80vw);top:100%;margin-top:4px;z-index:5;max-height:260px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.18)"></div></div>` : ''}
+            <div class="am-segs" style="${key === 'nostock' ? 'margin-right:auto' : ''}">${seg('all', 'Tất cả (' + all.length + ')')}${seg('pending', 'Chưa đặt (' + (all.length - oc) + ')')}${seg('ordered', 'Đã đặt (' + oc + ')')}</div>
             <div class="am-bulk">
               <button class="am-act" onclick="amBulkOrder(true)"><i class="fa-solid fa-cart-shopping"></i> Đã đặt tất cả</button>
               <button class="am-act am-act-recv" onclick="amBulkReceive()"><i class="fa-solid fa-circle-check"></i> Đã nhận tất cả</button>
@@ -6062,7 +6125,7 @@
             </div>
           </div>
           <div class="am-modal-body">${list.length
-            ? `<table class="am-out-table"><thead><tr><th style="width:44px">#</th>${head}</tr></thead><tbody>${(key === 'nostock' ? list.slice(0, AM_MAX_ROWS) : list).map((r, i) => `<tr class="${amOrderOf(r.material) ? 'am-done' : ''}"><td class="am-idx">${i + 1}</td>${rowFn(r)}${stCell(r)}${actCell(r)}</tr>`).join('')}</tbody></table>${key === 'nostock' && list.length > AM_MAX_ROWS ? `<div class="am-out-empty" style="color:#64748b">Đang hiện ${AM_MAX_ROWS}/${list.length.toLocaleString()} mã. Dùng ô tìm kiếm để lọc; Excel và "tất cả" áp dụng cho toàn bộ danh sách đã lọc.</div>` : ''}`
+            ? `<table class="am-out-table"><thead><tr><th style="width:44px">#</th>${head}</tr></thead><tbody>${(key === 'nostock' ? list.slice(0, AM_MAX_ROWS) : list).map((r, i) => `<tr class="${amOrderOf(amRk(r)) ? 'am-done' : ''}"><td class="am-idx">${i + 1}</td>${rowFn(r)}${stCell(r)}${actCell(r)}</tr>`).join('')}</tbody></table>${key === 'nostock' && list.length > AM_MAX_ROWS ? `<div class="am-out-empty" style="color:#64748b">Đang hiện ${AM_MAX_ROWS}/${list.length.toLocaleString()} mã. Dùng ô tìm kiếm để lọc; Excel và "tất cả" áp dụng cho toàn bộ danh sách đã lọc.</div>` : ''}`
             : `<div class="am-out-empty">${key === 'nostock' && !all.length ? 'Chưa có vật tư nào. Gõ mã Material ở ô phía trên để thêm.' : 'Không có vật tư nào trong mục này.'}</div>`}</div>`;
       }
       const nb = m.querySelector('.am-modal-body'); if (nb) nb.scrollTop = sc;
@@ -7274,21 +7337,19 @@
         msgs.push(hgmRow('hanging', `<div class="hgm-msg hgm-green">Tất cả phiếu Unplanned GI đã có chứng từ. 🎉</div>`));
       } else {
         msgs.push(hgmRow('hanging', `<div class="hgm-msg ${late.length ? 'hgm-red' : ''}">Còn <b>${pending.length}</b> dòng Unplanned GI chưa có chứng từ${late.length ? `, trong đó <b>${late.length}</b> dòng quá hạn (từ ${HG_LATE_DAYS} ngày)` : ''}.</div>`));
-        pending.slice(0, 8).forEach(r => msgs.push(hgmRow('hanging', `<div class="hgm-msg ${hgDays(r) >= HG_LATE_DAYS ? 'hgm-red' : ''}">
+        pending.forEach(r => msgs.push(hgmRow('hanging', `<div class="hgm-msg ${hgDays(r) >= HG_LATE_DAYS ? 'hgm-red' : ''}">
           <span class="code-badge">${escapeHtml(r.material)}</span> ${escapeHtml(r.requester)} – <b>${hgDays(r)}</b> ngày<br>
           <button type="button" class="hgm-link" onclick="hgMsgClose(); hgOpen('${r.id}', true)">Bổ sung chứng từ</button></div>`)));
-        if (pending.length > 8) msgs.push(hgmRow('hanging', `<div class="hgm-msg">… và ${pending.length - 8} dòng khác.</div>`));
       }
       if (shortOrders.length) {
         msgs.push(hgmRow('outbound', `<div class="hgm-msg hgm-red"><i class="fa-solid fa-triangle-exclamation"></i> Có <b>${shortOrders.length}</b> đơn xuất đang pick thiếu.</div>`));
-        shortOrders.slice(0, 8).forEach(o => {
+        shortOrders.forEach(o => {
           const lines = o.shortages.filter(x => x.shortage > 0);
           msgs.push(hgmRow('outbound', `<div class="hgm-msg hgm-red">
-          <span class="code-badge">${escapeHtml(o.code)}</span> thiếu ${lines.length} mã: ${lines.slice(0, 3).map(x => escapeHtml(x.material) + ' (' + Number(x.shortage).toLocaleString() + ')').join(', ')}${lines.length > 3 ? '…' : ''}<br>
+          <span class="code-badge">${escapeHtml(o.code)}</span> thiếu ${lines.length} mã: ${lines.map(x => escapeHtml(x.material) + ' (' + Number(x.shortage).toLocaleString() + ')').join(', ')}<br>
           ${canPickShortage(o) ? `<button type="button" class="hgm-link" style="font-size:12px;font-weight:700" onclick="hgMsgClose(); openPickBuFromMsg('${o.id}')" title="Bấm để xem dòng cần pick bù và tồn hiện tại">Đã có tồn để pick bù.</button><br>` : ''}
           <button type="button" class="hgm-link" onclick="hgMsgClose(); openOrderFromMsg('${o.id}')">Xem đơn pick thiếu</button></div>`));
         });
-        if (shortOrders.length > 8) msgs.push(hgmRow('outbound', `<div class="hgm-msg">… và ${shortOrders.length - 8} đơn khác.</div>`));
       }
 
       box.innerHTML = `<button type="button" class="hgm-fab" id="hgmFab" onclick="hgMsgToggle()" title="Thông báo Unplanned GI" aria-label="Thông báo Unplanned GI">
@@ -10288,7 +10349,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     .am-modal-body { overflow: auto; }
     .am-out-table tr.am-new td { background: #fef9c3; }
     .am-modal:has(.am-remark) { width: min(1280px, 100%); }
-    .am-remark { width: 100%; min-width: 180px; box-sizing: border-box; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; font: inherit; font-size: 12px; }
+    .am-edit { box-sizing: border-box; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; font: inherit; font-size: 12px; }
+.am-qty { width: 80px; }
+.am-remark { width: 100%; min-width: 180px; box-sizing: border-box; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; font: inherit; font-size: 12px; }
     .am-modal-body .am-out-table thead th { position: sticky; top: 0; z-index: 1; }
     .am-pill-gray { background: #f1f5f9; color: #64748b; border-color: #e2e8f0; }
     .am-ordered { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #4338ca; background: #e0e7ff; white-space: nowrap; }
@@ -11046,10 +11109,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         bar = document.createElement('span');
         bar.className = 'ol-bulkbar';
         bar.innerHTML = `
-          <input type="checkbox" class="ol-chk-p-all" title="Chọn / bỏ chọn tất cả để chuyển chờ xuất" />
-          <button type="button" class="btn btn-outline btn-sm" id="olBtnPend" style="color:#d97706;border-color:#d97706" title="Chuyển các dòng đã chọn sang danh sách hàng chờ xuất"><i class="fa-solid fa-hourglass-half"></i><span></span></button>
-          <input type="checkbox" class="ol-chk-d-all" title="Chọn / bỏ chọn tất cả để xóa" />
-          <button type="button" class="btn btn-outline btn-sm" id="olBtnDel" style="color:var(--danger);border-color:var(--danger)" title="Xóa các dòng đã chọn"><i class="fa-solid fa-trash"></i><span></span></button>`;
+          <span class="ol-grp"><input type="checkbox" class="ol-chk-p-all" title="Chọn / bỏ chọn tất cả để chuyển chờ xuất" />
+          <button type="button" class="btn btn-outline btn-sm" id="olBtnPend" style="color:#d97706;border-color:#d97706" title="Chuyển các dòng đã chọn sang danh sách hàng chờ xuất"><i class="fa-solid fa-hourglass-half"></i><span></span></button></span>
+          <span class="ol-grp"><input type="checkbox" class="ol-chk-d-all" title="Chọn / bỏ chọn tất cả để xóa" />
+          <button type="button" class="btn btn-outline btn-sm" id="olBtnDel" style="color:var(--danger);border-color:var(--danger)" title="Xóa các dòng đã chọn"><i class="fa-solid fa-trash"></i><span></span></button></span>`;
         anchor.insertAdjacentElement('afterend', bar);
         chkPAll = bar.querySelector('.ol-chk-p-all');
         chkDAll = bar.querySelector('.ol-chk-d-all');
@@ -11510,7 +11573,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (autoPass) throw new Error('Firebase có bản mới hơn từ máy khác, chưa tự ghi đè');
         if (!confirm(`Trên Firebase đang có bản ngày ${when(old.exportedAt)} (${old.by || 'không rõ'}) mà máy này chưa tải về.\nVẫn ghi đè?`)) return;
       }
-      const password = autoPass || prompt('Mật khẩu đẩy dữ liệu lên Firebase:');
+      const password = autoPass || await askPassword('Mật khẩu đẩy dữ liệu lên Firebase:');
       if (!password) return;
       const syncedSig = await signature();
       const backup = await build(false), docs = await readDB('ProWMS_InboundDocs');
@@ -11715,13 +11778,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return a;
   }
 
+  /* Mã nhận diện cho dòng không có ID: băm đồng bộ theo nội dung (nhớ tạm để không băm lại mỗi 2 giây) */
+  const hashMemo = new Map();
+  const rowHash = r => { const t = J(sort(r)); let h = hashMemo.get(t); if (!h) hashMemo.set(t, h = sha256Fallback(t)); return h; };
+
   /* state -> các bản ghi riêng lẻ */
   function entries() {
     const out = {};
     for (const [c, val] of Object.entries(state)) {
       if (!Array.isArray(val) || val.some(x => !isObj(x))) { out[enc(c)] = { c, w: 1, v: val }; continue; }
       const seen = {};
-      const keys = val.map(r => { let id = String(r.id || wmsHash(J(r))); seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += '#' + seen[id]; return enc(c + '|' + id); });
+      const keys = val.map(r => { let id = String(r.id || rowHash(r)); seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += '#' + seen[id]; return enc(c + '|' + id); });
       const old = keys.map(k => shadow[k] ? JSON.parse(shadow[k]).o : undefined);
       val.forEach((v, i) => {
         if (old[i] === undefined) {   // dòng mới: chèn đúng vị trí
@@ -11809,7 +11876,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const top = p.split('/')[0];
     if (top !== 'files') await patch({ ['_sig_' + top]: J(Date.now() + '_' + Math.random()) });
   }
-  const hashLog = ({ seq, u, ...e }) => String(wmsHash(J(sort(e))));
+  const hashLog = ({ seq, u, ...e }) => sha256Fallback(J(sort(e)));   // wmsHash là async, ở đây cần mã băm đồng bộ
   const toUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
   const docIds = () => dcTx(['meta'], 'readonly', tx => tx.objectStore('meta').getAllKeys());
   const saveKnown = () => kv('readwrite', s => s.put(docsKnown, 'docs'));
@@ -11891,7 +11958,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (!histSeen.has(h)) { histSeen.add(h); add.push(e); }
     });
     if (add.length) await histWrite(add, 'add');
-    await kv('readwrite', s => s.put(histLast, 'hist'));
+    await kv('readwrite', s => s.put(histLast, 'hist2'));
   }
 
   const followers = {};
@@ -11968,7 +12035,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     async () => {
       const out = {};
       for (const r of await trashAll()) {
-        if (!r.u) { const { id, ...e } = r; r.u = (r.at || 0) + '_' + String(wmsHash(J(sort(e)))).replace(/[^A-Za-z0-9]/g, ''); await trashTx('readwrite', s => s.put(r)); }
+        if (!r.u || (r.u.endsWith('_objectPromise') && out[r.u])) { const { id, u, ...e } = r; r.u = (r.at || 0) + '_' + sha256Fallback(J(sort(e))); await trashTx('readwrite', s => s.put(r)); }
         const { id, ...rest } = r; out[r.u] = rest;
       }
       return out;
@@ -11990,7 +12057,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   async function startExtra() {
     for (const c of others) await c.start();
     docsKnown = await kv('readonly', s => s.get('docs')) || [];
-    histLast = await kv('readonly', s => s.get('hist')) || '';
+    histLast = await kv('readonly', s => s.get('hist2')) || '';
     follow(node('docm'), async (items, first) => {
       if (first) docsRemote = Object.fromEntries(items);
       else items.forEach(([id, t]) => { if (docsRemote) docsRemote[id] = t; });
@@ -12071,7 +12138,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   async function enable() {
-    const password = prompt('Mật khẩu Firebase (để đồng bộ tức thời):');
+    const password = await askPassword('Mật khẩu Firebase (để đồng bộ tức thời):');
     if (!password) return;
     const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + FB.apiKey, { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: J({ email: FB.email, password, returnSecureToken: true }) });
@@ -12095,6 +12162,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     dirty = true; await store();
     await kv('readwrite', s => s.put([], 'docs'));
+    await kv('readwrite', s => s.put('', 'hist2'));
     for (const n of COLS) await kv('readwrite', s => s.put({}, 'x_' + n));
     localStorage.setItem(FLAG, '1');
     location.reload();
@@ -12140,9 +12208,22 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #dupModal .dup-row .code-badge { cursor: copy; margin: 5px 6px 0 0; display: inline-block; }
     #dupModal button { border: 0; border-radius: 10px; padding: 6px 11px; cursor: pointer; background: #eef2ff; color: #3730a3; }
   </style>
+  <!-- ===== Mã trùng Description: 3 nút đỏ / vàng / xanh (chỉ giao diện) ===== -->
+  <style>
+    #dupModal .dup-head { justify-content: flex-start; }
+    #dupModal .dup-head > span:last-child { display: contents; }
+    #dupModal .dup-head > span:first-child { flex: 1; }
+    #dupModal .dup-head button:is([data-dup=close], [data-dup=zoom], .mf-min):not(#_a) { flex: none; display: grid; place-items: center; width: 13px !important; height: 13px !important; min-width: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: .5px solid rgba(0,0,0,.18) !important; border-radius: 50% !important; box-shadow: none !important; font: 700 10px/11px sans-serif !important; color: transparent !important; -webkit-text-fill-color: currentColor; }
+    #dupModal .dup-head [data-dup=close]:not(.mf-min):not(#_a) { order: -3; background: #ff5f57 !important; }
+    #dupModal .dup-head button.mf-min:not(#_a):not(#_b) { order: -2; background: #febc2e !important; }
+    #dupModal .dup-head [data-dup=zoom]:not(#_a) { order: -1; background: #28c840 !important; }
+    #dupModal .dup-head button.mf-min > i:not(#_a) { font-size: 9px !important; color: inherit !important; -webkit-text-fill-color: currentColor; }
+    #dupModal .dup-head:hover button:is([data-dup=close], [data-dup=zoom], .mf-min):not(#_a):not(#_b) { color: rgba(0,0,0,.6) !important; }
+    #dupModal .dup-box.is-max { width: 100%; height: 100%; max-height: none; }
+  </style>
   <div id="dupModal" role="dialog" aria-modal="true" aria-label="Mã trùng Description">
     <div class="dup-box">
-      <div class="dup-head"><span>Mã trùng Description</span><span><button type="button" data-dup="excel" title="Xuất Excel" aria-label="Xuất Excel"><i class="fa-solid fa-file-excel" style="color:#16a34a"></i></button> <button type="button" data-dup="close" aria-label="Đóng">✕</button></span></div>
+      <div class="dup-head"><span>Mã trùng Description</span><span><button type="button" data-dup="excel" title="Xuất Excel" aria-label="Xuất Excel"><i class="fa-solid fa-file-excel" style="color:#16a34a"></i></button> <button type="button" data-dup="zoom" title="Phóng to / thu lại" aria-label="Phóng to">+</button> <button type="button" data-dup="close" title="Đóng" aria-label="Đóng">✕</button></span></div>
       <div id="dupSum"></div>
       <input type="search" id="dupSearch" placeholder="Tìm Description hoặc mã Material..." />
       <div class="dup-list" id="dupList"></div>
@@ -12247,6 +12328,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     $('dupSearch').oninput = draw;
     modal.addEventListener('click', e => {
       if (e.target === modal || e.target.closest('[data-dup=close]')) return modal.classList.remove('open');
+      if (e.target.closest('[data-dup=zoom]')) return modal.querySelector('.dup-box').classList.toggle('is-max');
       if (e.target.closest('[data-dup=excel]')) return exportDup();
       const c = e.target.closest('.code-badge');
       if (c && navigator.clipboard) navigator.clipboard.writeText(c.textContent).then(() => showToast('Đã copy: ' + c.textContent, 'success'));
@@ -15806,11 +15888,11 @@ function macBadge(btn, n) {
     background: linear-gradient(155deg, rgba(255,255,255,.82), rgba(214,232,255,.66) 55%, rgba(233,222,255,.7)) !important;
     -webkit-backdrop-filter: blur(28px) saturate(190%); backdrop-filter: blur(28px) saturate(190%);
     box-shadow: inset 0 1px 1px #fff, inset 0 -12px 24px rgba(99,102,241,.10), 0 18px 48px rgba(30,64,175,.28) !important; }
-  #saModal .modal-header { position: relative; padding-right: 56px !important; background: rgba(255,255,255,.35) !important; border-color: rgba(255,255,255,.8) !important; }
-  #saModal #saOk { position: absolute !important; right: 12px; top: 50%; transform: translateY(-50%); width: 32px !important; height: 32px !important; padding: 0 !important; margin: 0 !important; display: grid; place-items: center; border-radius: 50% !important; cursor: pointer; font-size: 14px !important; color: #fff !important;
+  #saEditModal .modal-header, #saModal .modal-header { position: relative; padding-right: 56px !important; background: rgba(255,255,255,.35) !important; border-color: rgba(255,255,255,.8) !important; }
+  #saEditModal #saEditOk, #saModal #saOk { position: absolute !important; right: 12px; top: 50%; transform: translateY(-50%); width: 32px !important; height: 32px !important; padding: 0 !important; margin: 0 !important; display: grid; place-items: center; border-radius: 50% !important; cursor: pointer; font-size: 14px !important; color: #fff !important;
     background: linear-gradient(180deg, #5eb0ff, #006ee6) !important; border: 0 !important; box-shadow: none !important; }
-  #saModal #saOk i { color: #fff !important; -webkit-text-fill-color: #fff; }
-  #saModal #saOk:focus-visible { outline: 3px solid rgba(0,122,255,.5); }
+  #saEditModal #saEditOk i, #saModal #saOk i { color: #fff !important; -webkit-text-fill-color: #fff; }
+  #saEditModal #saEditOk:focus-visible, #saModal #saOk:focus-visible { outline: 3px solid rgba(0,122,255,.5); }
   #saModal .modal-body { display: flex !important; flex-direction: column; gap: 8px; padding: 12px 14px !important; }
   #saModal label { font-size: 12.5px; font-weight: 600; color: #334155; }
   #saModal .sa-now { align-self: flex-start; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #1d4ed8; background: rgba(255,255,255,.6); border: 1px solid #fff; box-shadow: 0 2px 8px rgba(59,130,246,.2); font-variant-numeric: tabular-nums; }
@@ -15821,6 +15903,11 @@ function macBadge(btn, n) {
   #tableBody input.sa-in[data-f="sap"], #tableBody input.sa-in[data-f="phy"] { width: 86px; }
   #tableBody input.sa-in[data-f="uom"] { width: 60px; }
   #tableBody input.sa-in[data-f="remark"] { min-width: 160px; }
+  #tableBody textarea.sa-in { display: block; width: 100%; min-width: 220px; max-width: 360px; box-sizing: border-box; padding: 6px 11px; border-radius: 15px; border: 1px solid rgba(147,197,253,.65); background: linear-gradient(180deg, rgba(255,255,255,.9), rgba(219,234,254,.55)); font: inherit; line-height: 1.35; color: #0f172a; resize: vertical; white-space: pre-wrap !important; overflow-wrap: anywhere; field-sizing: content; }
+  #tableBody textarea.sa-in:focus { outline: 0; box-shadow: 0 0 0 3px rgba(59,130,246,.35); }
+  #tableBody textarea.sa-in:disabled { opacity: .6; }
+  #saEditModal input, #saEditModal textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font: inherit; }
+  #saEditModal .modal-body { display: flex; flex-direction: column; gap: 6px; }
   #tableBody td.sa-time { white-space: nowrap; font-size: 12px; color: #64748b; font-variant-numeric: tabular-nums; }
 </style>
 <script>
@@ -15898,8 +15985,8 @@ function macBadge(btn, n) {
       <td>${i + 1 + pageOffset}</td><td class="sa-time">${escapeHtml(when(x.d))}</td><td style="font-weight:700;white-space:nowrap">${escapeHtml(x.code)}</td>
       <td>${escapeHtml(x.desc)}</td><td>${escapeHtml(x.basic)}</td>
       <td>${input(x, 'uom', 'UoM')}</td><td>${input(x, 'sap', 'SAP Stock')}</td><td>${input(x, 'phy', 'Physical Stock')}</td>
-      <td class="sa-adj" style="color:${adjColor(n)}">${adjText(n)}</td><td>${input(x, 'remark', 'Remarks')}</td>
-      <td>${canDelete() ? `<button type="button" class="btn btn-danger-ghost sa-del" data-k="${escapeHtml(x.k)}" title="Xóa" aria-label="Xóa mã ${escapeHtml(x.code)}"><i class="fa-solid fa-trash"></i></button>` : ''}</td></tr>`; }).join('');
+      <td class="sa-adj" style="color:${adjColor(n)}">${adjText(n)}</td><td><textarea class="sa-in" data-k="${escapeHtml(x.k)}" data-c="${escapeHtml(x.code)}" data-f="remark" aria-label="Remarks ${escapeHtml(x.code)}" rows="${Math.max(1, String(x.d.remark ?? '').split('\n').length)}" ${canEdit() ? '' : 'disabled'}>${escapeHtml(String(x.d.remark ?? ''))}</textarea></td>
+      <td style="white-space:nowrap">${canEdit() ? `<button type="button" class="btn btn-danger-ghost sa-edit" style="color:#007aff" data-k="${escapeHtml(x.k)}" title="Chỉnh sửa" aria-label="Chỉnh sửa mã ${escapeHtml(x.code)}"><i class="fa-solid fa-pen-to-square"></i></button>` : ''}${canDelete() ? `<button type="button" class="btn btn-danger-ghost sa-del" data-k="${escapeHtml(x.k)}" title="Xóa" aria-label="Xóa mã ${escapeHtml(x.code)}"><i class="fa-solid fa-trash"></i></button>` : ''}</td></tr>`; }).join('');
   };
 
   const tbody = document.getElementById('tableBody');
@@ -15913,7 +16000,18 @@ function macBadge(btn, n) {
   /* Dán 1 cột từ Excel: điền lần lượt xuống các dòng đang hiển thị */
   tbody.addEventListener('paste', e => {
     if (currentTab !== 'adjust' || !e.target.matches('.sa-in') || !canEdit()) return;
-    const lines = e.clipboardData.getData('text').replace(/\r/g, '').replace(/\n$/, '').split('\n');
+    const raw = e.clipboardData.getData('text').replace(/\r/g, '').replace(/\n$/, '');
+    const lines = [], parts = raw.split('\n');
+    for (let i = 0; i < parts.length; i++) {
+      let v = parts[i];
+      if (v.startsWith('"')) { // ô Excel nhiều dòng
+        let j = i, t = v;
+        while (j + 1 < parts.length && !/"$/.test(t)) t += '\n' + parts[++j];
+        if (j > i && /"$/.test(t)) { v = t.slice(1, -1).replace(/""/g, '"'); i = j; }
+      }
+      lines.push(v);
+    }
+    if (lines.length === 1 && lines[0] !== raw && e.target.dataset.f === 'remark') { e.preventDefault(); set(e.target, lines[0]); save(); return; }
     if (lines.length < 2) return;
     e.preventDefault();
     const col = [...tbody.querySelectorAll(`.sa-in[data-f="${e.target.dataset.f}"]`)], start = col.indexOf(e.target);
@@ -15921,9 +16019,78 @@ function macBadge(btn, n) {
     save();
   });
 
+  /* [Mới] Nút Chỉnh sửa từng dòng */
+  document.body.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" id="saEditModal"><div class="modal" style="width:min(440px,94vw)">
+    <div class="modal-header"><h3><i class="fa-solid fa-pen-to-square"></i> <span id="saEditCode"></span></h3><button type="submit" form="saEditForm" id="saEditOk" title="Lưu" aria-label="Lưu"><i class="fa-solid fa-floppy-disk"></i></button><button type="button" class="modal-close" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button></div>
+    <form id="saEditForm"><div class="modal-body">
+      <label>UoM</label><input name="uom">
+      <label>SAP Stock</label><input name="sap" inputmode="decimal">
+      <label>Physical Stock</label><input name="phy" inputmode="decimal">
+      <label>Remarks</label><textarea name="remark" rows="4"></textarea>
+
+    </div></form></div></div>`);
+  const editModal = document.getElementById('saEditModal'), editForm = document.getElementById('saEditForm');
+  const FIELDS = ['uom', 'sap', 'phy', 'remark'];
+  let editKey = null;
+  editModal.querySelector('.modal-close').onclick = () => editModal.classList.remove('open');
+  tbody.addEventListener('click', e => {
+    const b = e.target.closest('.sa-edit');
+    if (currentTab !== 'adjust' || !b || !canEdit()) return;
+    editKey = b.dataset.k;
+    document.getElementById('saEditCode').textContent = data[editKey].code || editKey;
+    FIELDS.forEach(f => editForm.elements[f].value = data[editKey][f] ?? '');
+    editModal.classList.add('open');
+  });
+  editForm.onsubmit = e => {
+    e.preventDefault();
+    if (!canEdit() || !data[editKey]) return;
+    FIELDS.forEach(f => data[editKey][f] = editForm.elements[f].value);
+    data[editKey].at = Date.now();
+    save(); editModal.classList.remove('open'); renderTableOnly();
+    showToast('Đã lưu chỉnh sửa', 'success');
+  };
+
+  /* [Mới] Import file Excel / CSV. Ô Remarks xuống dòng (wrap text) được giữ nguyên */
+  const fileIn = document.createElement('input');
+  fileIn.type = 'file'; fileIn.accept = '.xlsx,.xls,.csv'; fileIn.hidden = true;
+  const impBtn = document.createElement('button');
+  impBtn.type = 'button'; impBtn.id = 'saImportBtn'; impBtn.className = 'btn btn-outline';
+  impBtn.title = 'Import file'; impBtn.setAttribute('aria-label', 'Import file');
+  impBtn.innerHTML = '<i class="fa-solid fa-file-import"></i>';
+  impBtn.style.display = 'none';
+  impBtn.onclick = () => { fileIn.value = ''; fileIn.click(); };
+  document.getElementById('addRowBtn').before(impBtn, fileIn);
+  const headKey = v => String(v ?? '').normalize('NFC').toLowerCase().replace(/[\s_().:-]+/g, '');
+  const ALIAS = { code: ['material', 'mãmaterial', 'mãvậttư', 'mã'], uom: ['uom', 'đvt', 'đơnvịtính'], sap: ['sapstock', 'sap', 'tồnsap'], phy: ['physicalstock', 'physical', 'tồnthựctế'], remark: ['remarks', 'remark', 'ghichú'] };
+  fileIn.onchange = async () => {
+    const file = fileIn.files[0];
+    if (!file || !canEdit()) return;
+    try {
+      const wb = /\.csv$/i.test(file.name) ? XLSX.read(await file.text(), { type: 'string', raw: true }) : XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const table = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+      const h = table.slice(0, 20).findIndex(r => r.some(c => ALIAS.code.includes(headKey(c))));
+      if (h < 0) return showToast('File không có cột "Material"!', 'error');
+      const col = {};
+      Object.keys(ALIAS).forEach(f => col[f] = table[h].findIndex(c => ALIAS[f].includes(headKey(c))));
+      let added = 0, updated = 0;
+      table.slice(h + 1).forEach((r, i) => {
+        const code = String(r[col.code] ?? '').trim().toUpperCase(), k = normKey(code);
+        if (!k) return;
+        if (data[k]) updated++; else { data[k] = { code, t: Date.now() + i }; added++; }
+        FIELDS.forEach(f => {
+          const v = col[f] < 0 ? '' : String(r[col[f]] ?? '').replace(/\r\n?/g, '\n').trim();
+          if (v !== '') { data[k][f] = v; data[k].at = Date.now(); }
+        });
+      });
+      save(); renderCurrentTab();
+      showToast(added || updated ? `Đã import: thêm ${added} mã, cập nhật ${updated} mã` : 'File không có dòng dữ liệu', added || updated ? 'success' : 'error');
+    } catch (e) { console.error(e); showToast('Không đọc được file: ' + e.message, 'error'); }
+  };
+
   const origRC = renderCurrentTab;
   renderCurrentTab = function (...args) {
     origRC.apply(this, args);
+    impBtn.style.display = currentTab === 'adjust' && canEdit() ? '' : 'none';
     if (currentTab !== 'adjust') return;
     document.getElementById('addRowBtn').style.display = canEdit() ? '' : 'none';
     renderTableOnly();
@@ -16073,6 +16240,20 @@ function macBadge(btn, n) {
     #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 label { min-height: 30px; gap: 8px; }
     #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 label > .fa-triangle-exclamation { width: 24px; height: 24px; border-radius: 8px; font-size: 11px; }
   
+    /* Khi thu gọn: ẩn dòng "Xóa tất cả dữ liệu", chỉ còn nút xổ xuống (chỉ CSS) */
+    #adModal .ad-card.ad-wipe:not(:has(.ad-toggle:checked)) { padding: 0; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) .ad-head { justify-content: center; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 { flex: 0 0 auto; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 label { justify-content: center; gap: 0; width: 56px; height: 22px; min-height: 0; margin: 0 auto; font-size: 0; background: none; border: 0; box-shadow: none; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 { margin: 0; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) { margin-top: -4px; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 label:hover .ad-chev { color: #b4435a; transform: translateY(2px); }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) h4 label > .fa-triangle-exclamation { display: none; }
+    #adModal .ad-wipe:not(:has(.ad-toggle:checked)) .ad-chev { margin: 0; padding: 2px; font-size: 16px; }
+
+    /* Nhãn nổi bật tên gói Spark (chỉ CSS) */
+    #adModal #adUse .ad-plan { display: inline-flex; align-items: center; gap: 5px; margin-right: 3px; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; background: linear-gradient(180deg, #74d0f8, #2f9fe6); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 3px 10px -3px rgba(47,159,230,.65); text-shadow: 0 1px 1px rgba(0,70,130,.35); }
+
     /* Liquid Glass cho biểu đồ dung lượng (chỉ CSS) */
     #adModal .ad-card .ad-chart { padding: 12px; gap: 14px; border-radius: 26px; background: radial-gradient(90% 90% at 10% 10%, rgba(186,224,255,.75), transparent 65%), radial-gradient(90% 90% at 95% 95%, rgba(226,228,234,.75), transparent 65%), rgba(255,255,255,.4); border: 1px solid rgba(255,255,255,.9); box-shadow: inset 1px 1px 1px #fff, inset -1px -1px 2px rgba(255,255,255,.8), 0 10px 26px -14px rgba(70,80,160,.45); }
     #adModal .ad-chart .ad-donut { width: 140px; height: 140px; border-radius: 50%; background: linear-gradient(145deg, rgba(255,255,255,.75), rgba(255,255,255,.2)); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: inset 1px 1px 2px #fff, inset -2px -2px 4px rgba(255,255,255,.7), 0 10px 22px -8px rgba(70,80,160,.4); }
@@ -16220,7 +16401,7 @@ function macBadge(btn, n) {
         const r = await fetch(node(''), { cache: 'no-store' });
         if (!r.ok) throw new Error('Firebase trả lỗi ' + r.status);
         paint((await r.arrayBuffer()).byteLength);
-        $('adUse').textContent = 'Tổng dung lượng gói: 1.000 MB';
+        $('adUse').innerHTML = '<b class="ad-plan"><i class="fa-solid fa-bolt"></i> Spark</b> (miễn phí) – Tổng dung lượng: 1.000 MB';
       } catch (e) { paint(null); $('adUse').textContent = 'Không tính được: ' + e.message; }
       $('adCheck').disabled = false;
     }
@@ -16301,6 +16482,9 @@ function macBadge(btn, n) {
   #adModal .ad-card:has(#adUse) { flex-shrink: 0; }
   #adModal .dt-tools { display: flex; gap: 8px; }
   #adModal #adExcelBtn { color: #1e7a4a; }
+  /* 3 nút công cụ: bỏ vòng tròn, chỉ còn icon */
+  #adModal .dt-tools .ad-btn { width: 28px; height: 28px; font-size: 17px; background: none; border: 0; box-shadow: none; border-radius: 6px; }
+  #adModal .dt-tools .ad-btn:not(:disabled):hover { transform: scale(1.18); }
   #adModal #adDetail:empty { display: none; }
   #adModal #adDetail { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
   #adModal .dt-row { padding: 7px 12px; border-radius: 14px; background: linear-gradient(90deg, rgba(168,221,255,.5) var(--w), rgba(228,230,235,.55) var(--w)); }
@@ -17035,6 +17219,140 @@ body #pendingExportModal .modal-footer { background: #ececee !important; border-
     const bar = document.querySelector('#pendingExportModal .pe-bulkbar'), box = document.getElementById('peSearch');
     if (bar && box && box.parentNode !== bar) bar.appendChild(box);
     return res;
+  };
+})();
+</script>
+<style>
+body .am-kpi .am-kpi-ic > i:not(#_a):not(#_b):not(#_c):not(#_d), body .am-kpi .am-kpi-ic > i:not(#_a):not(#_b):not(#_c):not(#_d)::before { color: #fff !important; -webkit-text-fill-color: #fff !important; background: none !important; filter: none !important; }
+</style>
+<style>
+/* Bố cục nút form Tạo đơn hàng xuất */
+body #orderModal .modal .ol-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; }
+body #orderModal .modal .ol-toolbar .ol-bulkbar { margin:0 0 0 auto; gap:8px; }
+body #orderModal .modal .ol-grp { display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 0 0 12px; box-sizing:border-box; border-radius:10px; background:rgba(120,120,128,.09); }
+body #orderModal .modal .modal-footer { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; padding:12px 20px; }
+body #orderModal .modal :is(.ol-toolbar, .modal-footer) button.btn:not(#_a):not(#_b):not(#_c):not(#_d) { width:38px; height:38px; min-width:38px; margin:0; padding:0; justify-content:center; align-items:center; border-radius:10px !important; background:rgba(120,120,128,.09) !important; }
+body #orderModal .modal .ol-grp button.btn:not(#_a):not(#_b):not(#_c):not(#_d) { background:transparent !important; }
+body #orderModal .modal :is(.ol-toolbar, .modal-footer) button.btn:not(#_a):not(#_b):not(#_c):not(#_d):hover { background:rgba(120,120,128,.18) !important; }
+body #orderModal .modal .modal-footer button.btn-primary:not(#_a):not(#_b):not(#_c):not(#_d) { background:rgba(0,122,255,.14) !important; }
+</style>
+<style>
+/* Canh thẳng cụm chọn với 2 cột ô chọn của bảng */
+body #orderModal .modal .ol-toolbar .ol-grp { position:relative; padding:0; background:transparent; }
+body #orderModal .modal .ol-toolbar .ol-grp input[type=checkbox] { margin:0; flex:0 0 17px; }
+body #orderModal .modal .ol-toolbar .ol-grp button.btn:not(#_a):not(#_b):not(#_c):not(#_d) { width:34px; min-width:34px; position:relative; overflow:visible !important; }
+body #orderModal .modal .ol-toolbar .ol-grp button.btn span { position:absolute; top:-6px; right:-6px; font-size:10px; font-weight:700; }
+</style>
+<script>
+(function () {
+  let raf = 0;
+  function align() {
+    raf = 0;
+    const m = document.getElementById('orderModal'); if (!m) return;
+    const row = m.querySelector('#orderLinesBody tr td:last-child');
+    ['p', 'd'].forEach(k => {
+      const col = row && row.querySelector('input.ol-chk-' + k), all = m.querySelector('.ol-chk-' + k + '-all');
+      if (!col || !all || !col.offsetWidth) return;
+      const grp = all.parentElement, next = col.nextElementSibling;
+      if (next) grp.style.gap = Math.max(0, next.getBoundingClientRect().left - col.getBoundingClientRect().right) + 'px';
+      /* offsetWidth/rect cùng hệ tọa độ khi modal đang phóng to/thu nhỏ */
+      const scale = col.getBoundingClientRect().width / col.offsetWidth || 1;
+      const d = (col.getBoundingClientRect().left - all.getBoundingClientRect().left) / scale;
+      if (Math.abs(d) > 0.5) grp.style.left = ((parseFloat(grp.style.left) || 0) + d) + 'px';
+    });
+  }
+  const later = () => { if (!raf) raf = requestAnimationFrame(align); };
+  const m = document.getElementById('orderModal'); if (!m) return;
+  new MutationObserver(later).observe(m, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  m.addEventListener('scroll', later, true);
+  m.addEventListener('transitionend', later, true);
+  m.addEventListener('animationend', later, true);
+  window.addEventListener('resize', later);
+})();
+</script>
+<script>
+  /* [Mới] Bấm Lưu là cập nhật ngay dòng "Không có tồn kho", không chờ ghi xong dữ liệu */
+  (function () {
+    const prevSave = saveState;
+    saveState = function () {
+      const r = prevSave.apply(this, arguments);
+      try { orderStockCheck(); } catch (e) { console.error(e); }
+      return r;
+    };
+  })();
+</script>
+<style>
+  /* [Giao diện] Icon thư mục kiểu macOS (xanh dương) */
+  body .empty-state i.fa-folder-open, body .hgp-empty i.fa-folder-open { opacity: 1 !important; }
+  body .empty-state i.fa-folder-open::before, body .hgp-empty i.fa-folder-open::before {
+    content: "" !important; display: inline-block; width: 1.23em; height: 1em;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 52'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%233d9be0'/%3E%3Cstop offset='1' stop-color='%232a82c9'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%238fd3fb'/%3E%3Cstop offset='1' stop-color='%234fabe8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' d='M2 8a5 5 0 0 1 5-5h15c2 0 3 .6 4.4 2l2.600 2.6c1 1 2 1.400 3.500 1.400H57a5 5 0 0 1 5 5v32H2z'/%3E%3Crect x='2' y='15' width='60' height='35' rx='5' fill='url(%23f)'/%3E%3Cpath d='M5 16.500h54' stroke='%23c4eaff' stroke-width='1.500' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    filter: drop-shadow(0 2px 3px rgba(30,100,170,.28));
+  }
+</style>
+<style>
+  /* [Giao diện] Nút Lưu / Thêm mã của Stock Adjustment: chỉ icon, không nền */
+  body #saModal #saOk#saOk, body #saEditModal #saEditOk#saEditOk { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+  body #saModal #saOk#saOk i, body #saEditModal #saEditOk#saEditOk i { color: #007aff !important; -webkit-text-fill-color: #007aff !important; font-size: 18px !important; }
+</style>
+<!-- ===== Bổ sung: Hộp nhập mật khẩu ẩn ký tự, thay prompt() (KHÔNG đổi logic cũ) ===== -->
+<style id="askPwCss">
+  #askPw { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; padding: 16px; box-sizing: border-box;
+    background: rgba(15,23,42,.28); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+  #askPw * { box-sizing: border-box; }
+  #askPw .apw-box { width: min(360px, 100%); overflow: hidden; border-radius: 28px; border: 1px solid rgba(255,255,255,.75); color: #1d1d1f; text-align: center;
+    background: radial-gradient(circle at 85% 30%, rgba(216,180,254,.6), transparent 55%), linear-gradient(160deg, rgba(219,234,254,.97), rgba(243,244,250,.96) 55%, rgba(243,224,236,.97));
+    box-shadow: inset 1px 1px 1px #fff, 0 28px 60px -12px rgba(15,23,42,.45); }
+  #askPw .apw-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 18px; border-bottom: 1px solid rgba(255,255,255,.8); }
+  #askPw button { margin: 0; padding: 0; border: 0; cursor: pointer; display: grid; place-items: center; }
+  #askPw .apw-dot { width: 13px; height: 13px; border-radius: 50%; background: #ff5f57; }
+  #askPw .apw-green { background: #28c840; cursor: default; }
+  #askPw .apw-ok { width: 30px; height: 30px; margin-left: auto; border-radius: 50%; color: #fff; background: linear-gradient(180deg, #4db2ff, #007aff); box-shadow: 0 4px 12px rgba(0,122,255,.4); }
+  #askPw .apw-icon { width: 52px; height: 52px; margin: 20px auto 14px; display: grid; place-items: center; border-radius: 50%; color: #007aff; background: rgba(255,255,255,.65); box-shadow: inset 1px 1px 1px #fff, 0 8px 18px -8px rgba(15,23,42,.35); }
+  #askPw label { display: block; margin: 0; padding: 0 22px; font-size: 14px; font-weight: 600; line-height: 1.45; color: #1d1d1f; }
+  #askPw .apw-field { position: relative; margin: 14px 22px 24px; }
+  #askPw input { width: 100%; height: 42px; margin: 0; padding: 0 44px; text-align: center; font-size: 16px; color: #1d1d1f; border-radius: 999px; border: 1px solid rgba(148,163,184,.45); background: rgba(255,255,255,.85); outline: none; }
+  #askPw input:focus { border-color: #007aff; box-shadow: 0 0 0 3px rgba(0,122,255,.2); }
+  #askPw input::-ms-reveal { display: none; }
+  #askPw .apw-eye { position: absolute; right: 6px; top: 6px; width: 30px; height: 30px; border-radius: 50%; background: none; color: #64748b; }
+  #askPw button:focus-visible { outline: 2px solid #007aff; outline-offset: 2px; }
+</style>
+<script id="askPwJs">
+(function () {
+  let pending = null;
+  /* Trả về giống prompt(): chuỗi đã nhập, hoặc null nếu bấm hủy */
+  window.askPassword = function (message) {
+    if (pending) return Promise.resolve(null);   // đang mở sẵn một hộp thì không mở thêm
+    return pending = new Promise(resolve => {
+      const box = document.createElement('div');
+      box.id = 'askPw';
+      box.innerHTML = '<div class="apw-box" role="dialog" aria-modal="true" aria-labelledby="apwMsg">' +
+        '<div class="apw-head"><button type="button" class="apw-dot" title="Hủy" aria-label="Hủy"></button><span class="apw-dot apw-green"></span>' +
+        '<button type="button" class="apw-ok" title="OK" aria-label="OK"><i class="fa-solid fa-check"></i></button></div>' +
+        '<div class="apw-icon"><i class="fa-solid fa-lock"></i></div><label id="apwMsg" for="apwInput"></label>' +
+        '<div class="apw-field"><input type="password" id="apwInput" autocomplete="new-password" autocapitalize="none" spellcheck="false">' +
+        '<button type="button" class="apw-eye" title="Hiện mật khẩu" aria-label="Hiện mật khẩu"><i class="fa-solid fa-eye"></i></button></div></div>';
+      box.querySelector('label').textContent = message;
+      const input = box.querySelector('input'), eye = box.querySelector('.apw-eye'), back = document.activeElement;
+      const close = value => { box.remove(); pending = null; if (back && back.focus) back.focus(); resolve(value); };
+      box.querySelector('button.apw-dot').onclick = () => close(null);
+      box.querySelector('.apw-ok').onclick = () => close(input.value);
+      eye.onclick = () => {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        eye.title = show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu';
+        eye.setAttribute('aria-label', eye.title);
+        eye.innerHTML = '<i class="fa-solid ' + (show ? 'fa-eye-slash' : 'fa-eye') + '"></i>';
+        input.focus();
+      };
+      box.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Escape') close(null);
+        else if (e.key === 'Enter' && e.target === input && !e.isComposing) { e.preventDefault(); close(input.value); }
+      });
+      document.body.appendChild(box);
+      input.focus();
+    });
   };
 })();
 </script>
