@@ -11457,9 +11457,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const docs = dbs.ProWMS_InboundDocs;
       if (docs) docs.blobs = await Promise.all(docs.blobs.map(async r => ({ id: r.id, data: await toDataUrl(r.blob) })));
       const user = getSessionUser();
-      return { app: 'NKH_WMS', version: 1, exportedAt: new Date().toISOString(), by: user ? user.name : '', dbs, notes: readNotes() };
+      return { app: 'NKH_WMS', version: 1, exportedAt: new Date().toISOString(), by: user ? user.name : '', dbs, notes: readNotes(), adjust: readAdjust() };
     }
     const NOTES = 'wms_mac_notes_v1';
+/* [Mới] Stock Adjustment trong bản sao lưu */
+const ADJ = 'wms_stock_adjustment_v1';
+const readAdjust = () => { try { return JSON.parse(localStorage.getItem(ADJ)) || {}; } catch (e) { return {}; } };
   const readNotes = () => { try { const n = JSON.parse(localStorage.getItem(NOTES)); return Array.isArray(n) ? n.filter(x => x.text && x.text.trim()) : []; } catch (e) { return []; } };
   async function apply(backup) {
       const main = backup && backup.app === 'NKH_WMS' && backup.dbs && backup.dbs.ProWMS_DB;
@@ -11467,7 +11470,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const docs = backup.dbs.ProWMS_InboundDocs;
       if (docs) docs.blobs = await Promise.all(docs.blobs.map(async r => ({ id: r.id, blob: await (await fetch(r.data)).blob() })));
       for (const name of Object.keys(DBS)) if (backup.dbs[name]) await writeDB(name, backup.dbs[name]);
-    if (Array.isArray(backup.notes)) try { localStorage.setItem(NOTES, JSON.stringify(backup.notes)); } catch (e) {}
+    if (backup.adjust && typeof backup.adjust === 'object') { localStorage.setItem(ADJ, JSON.stringify(backup.adjust)); window.saSync?.reload(); }
+if (Array.isArray(backup.notes)) try { localStorage.setItem(NOTES, JSON.stringify(backup.notes)); } catch (e) {}
       try { localStorage.setItem(STAMP, backup.exportedAt); localStorage.removeItem(SIG); } catch (e) {}
       // Cập nhật tại chỗ thay vì tải lại trang
     try {
@@ -11646,6 +11650,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!d.ProWMS_Trash.t.length) delete d.ProWMS_Trash;
     const notes = readNotes();
     if (notes.length) d.notes = notes;
+const adj = readAdjust();
+if (Object.keys(adj).length) d.adjust = adj;
     return empty ? '' : wmsHash(JSON.stringify(d));
     }
     function toggleAuto() {
@@ -11975,7 +11981,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   /* ===== Đồng bộ kiểm kê + thùng rác + ghi chú ===== */
-  const COLS = ['kiemke', 'trash', 'notes'];
+  const COLS = ['kiemke', 'trash', 'notes', 'adjust'];
   function collection(name, get, set, redrawIt) {
     let remote = null, shadow = {};
     const text = v => J(sort(v));
@@ -12052,7 +12058,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     async sh => Object.fromEntries(noteList().filter(n => (n.text || '').trim() || sh['n' + n.id]).map(n => ['n' + n.id, n])),
     async (k, v) => window.macNotesSync?.(+k.slice(1), v),
     async () => {});
-  const others = [skSync, trashSync, noteSync];
+  /* [Mới] Stock Adjustment: mỗi mã là 1 bản ghi. Chưa nạp xong tab thì giữ nguyên mốc, không gửi lệnh xóa */
+const adjSync = collection('adjust',
+  async sh => window.saSync
+    ? Object.fromEntries(Object.entries(window.saSync.all()).map(([k, d]) => [enc(k), { k, d }]))
+    : Object.fromEntries(Object.entries(sh).map(([k, t]) => [k, JSON.parse(t)])),
+  async (id, v) => {
+    if (!window.saSync) return false;
+    const k = v ? v.k : Object.keys(window.saSync.all()).find(x => enc(x) === id);
+    return k === undefined ? true : window.saSync.put(k, v && v.d);
+  },
+  async () => {});
+const others = [skSync, trashSync, noteSync, adjSync];
 
   async function startExtra() {
     for (const c of others) await c.start();
@@ -16120,6 +16137,30 @@ function macBadge(btn, n) {
     showToast(`Đã xuất ${list.length} dòng ra ${name}`, 'success');
     } catch (e) { console.error(e); showToast('Không xuất được Excel: ' + e.message, 'error'); }
   };
+  /* [Mới] Cầu nối cho đồng bộ Firebase, sao lưu và nhiều tab trình duyệt */
+  let pending = false;
+  function redraw() {
+    if (currentTab !== 'adjust') return;
+    pending = !!document.activeElement?.matches('.sa-in');   // đang gõ thì vẽ lại sau
+    if (!pending) renderTableOnly();
+  }
+  tbody.addEventListener('focusout', () => { if (pending) setTimeout(redraw, 200); });
+  function reload() {
+    try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return; }
+    redraw();
+  }
+  window.addEventListener('storage', e => { if (e.key === KEY || e.key === null) reload(); });
+  window.saSync = {
+    all: () => data,
+    reload,
+    put(k, v) {
+      const busy = document.activeElement?.matches('.sa-in') && document.activeElement.dataset.k === k;
+      if (busy || (editKey === k && editModal.classList.contains('open'))) return false;   // thử lại sau
+      if (v) data[k] = v; else delete data[k];
+      save(); redraw();
+      return true;
+    }
+  };
 })();
 </script>
   <!-- ===== [Mới] Quản trị dữ liệu (chỉ admin): dung lượng Firebase + xóa toàn bộ dữ liệu ===== -->
@@ -16355,7 +16396,7 @@ function macBadge(btn, n) {
     let wiping = false;
     async function wipeLocal(mark) {
       wiping = true;
-      ['wmsLive', 'wmsLiveRT', 'wmsCloudAutoPass', 'wmsCloudSig', 'wmsCloudStamp', 'wms_mac_notes_v1'].forEach(k => localStorage.removeItem(k));
+      ['wmsLive', 'wmsLiveRT', 'wmsCloudAutoPass', 'wmsCloudSig', 'wmsCloudStamp', 'wms_mac_notes_v1', 'wms_stock_adjustment_v1'].forEach(k => localStorage.removeItem(k));
       state = structuredClone(DEFAULT_DATA);
       await idbPutState(state);
       for (const name of Object.keys(DBS)) await clearDB(name);
@@ -16423,7 +16464,7 @@ function macBadge(btn, n) {
         if (!confirm('XÓA TẤT CẢ DỮ LIỆU? Thao tác này không hoàn tác được.')) { btn.disabled = false; return; }
         const mark = new Date().toISOString();
         const body = { reset: mark };
-        ['meta', 'manifest', 'parts', 'live', 'files', 'docm', 'hist', 'kiemke', 'trash', 'notes'].forEach(k => body[k] = null);
+        ['meta', 'manifest', 'parts', 'live', 'files', 'docm', 'hist', 'kiemke', 'trash', 'notes', 'adjust'].forEach(k => body[k] = null);
         wiping = true;
         const r = await fetch(node('') + '?writeSizeLimit=unlimited&auth=' + token, { method: 'PATCH', body: JSON.stringify(body) });
         if (!r.ok) throw new Error('Không xóa được trên Firebase (lỗi ' + r.status + '). Dữ liệu trên máy chưa bị xóa.');
@@ -17303,11 +17344,11 @@ body #orderModal .modal .ol-toolbar .ol-grp button.btn span { position:absolute;
   #askPw .apw-box { width: min(360px, 100%); overflow: hidden; border-radius: 28px; border: 1px solid rgba(255,255,255,.75); color: #1d1d1f; text-align: center;
     background: radial-gradient(circle at 85% 30%, rgba(216,180,254,.6), transparent 55%), linear-gradient(160deg, rgba(219,234,254,.97), rgba(243,244,250,.96) 55%, rgba(243,224,236,.97));
     box-shadow: inset 1px 1px 1px #fff, 0 28px 60px -12px rgba(15,23,42,.45); }
-  #askPw .apw-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 18px; border-bottom: 1px solid rgba(255,255,255,.8); }
+  #askPw .apw-head { display: flex; align-items: center; gap: 8px; min-height: 43px; padding: 6px 12px 6px 18px; border-bottom: 1px solid rgba(255,255,255,.8); }
   #askPw button { margin: 0; padding: 0; border: 0; cursor: pointer; display: grid; place-items: center; }
   #askPw .apw-dot { width: 13px; height: 13px; border-radius: 50%; background: #ff5f57; }
-  #askPw .apw-green { background: #28c840; cursor: default; }
-  #askPw .apw-ok { width: 30px; height: 30px; margin-left: auto; border-radius: 50%; color: #fff; background: linear-gradient(180deg, #4db2ff, #007aff); box-shadow: 0 4px 12px rgba(0,122,255,.4); }
+  #askPw .apw-green { background: #28c840; position: relative; }
+  #askPw .apw-green::after { content: ""; position: absolute; inset: -9px -10px -9px -3px; }   /* vùng bấm rộng hơn cho dễ chạm */
   #askPw .apw-icon { width: 52px; height: 52px; margin: 20px auto 14px; display: grid; place-items: center; border-radius: 50%; color: #007aff; background: rgba(255,255,255,.65); box-shadow: inset 1px 1px 1px #fff, 0 8px 18px -8px rgba(15,23,42,.35); }
   #askPw label { display: block; margin: 0; padding: 0 22px; font-size: 14px; font-weight: 600; line-height: 1.45; color: #1d1d1f; }
   #askPw .apw-field { position: relative; margin: 14px 22px 24px; }
@@ -17327,8 +17368,8 @@ body #orderModal .modal .ol-toolbar .ol-grp button.btn span { position:absolute;
       const box = document.createElement('div');
       box.id = 'askPw';
       box.innerHTML = '<div class="apw-box" role="dialog" aria-modal="true" aria-labelledby="apwMsg">' +
-        '<div class="apw-head"><button type="button" class="apw-dot" title="Hủy" aria-label="Hủy"></button><span class="apw-dot apw-green"></span>' +
-        '<button type="button" class="apw-ok" title="OK" aria-label="OK"><i class="fa-solid fa-check"></i></button></div>' +
+        '<div class="apw-head"><button type="button" class="apw-dot" title="Hủy" aria-label="Hủy"></button><button type="button" class="apw-dot apw-green apw-ok" title="Xác nhận (Enter)" aria-label="Xác nhận"></button>' +
+        '</div>' +
         '<div class="apw-icon"><i class="fa-solid fa-lock"></i></div><label id="apwMsg" for="apwInput"></label>' +
         '<div class="apw-field"><input type="password" id="apwInput" autocomplete="new-password" autocapitalize="none" spellcheck="false">' +
         '<button type="button" class="apw-eye" title="Hiện mật khẩu" aria-label="Hiện mật khẩu"><i class="fa-solid fa-eye"></i></button></div></div>';
@@ -17356,5 +17397,220 @@ body #orderModal .modal .ol-toolbar .ol-grp button.btn span { position:absolute;
   };
 })();
 </script>
+  <!-- ===== Bổ sung: Copy Material / Material Description(EN) cho mọi form, cửa sổ, bảng ===== -->
+  <style>
+    .mx-copy { cursor: copy !important; }
+    td.mx-copy:hover { background: #eef2ff !important; }
+    #mxCopyBtn { position: fixed; z-index: 2147483000; display: none; width: 24px; height: 24px; padding: 0; border: 1px solid #c7d2fe;
+      border-radius: 6px; background: #eef2ff; color: #4338ca; cursor: copy; font-size: 14px; line-height: 1; }
+  </style>
+  <script>
+    (function () {
+      const HEAD = /^(material( description.*)?|mat\. ?desc\.?|description|sap( \(material\))?)\s*\*?$/i;
+      const SKIP = '#tableBody .code-badge, #tableBody .desc-copy, #dupModal .code-badge, #descMultiPop, .desc-multi, button, a, label, select';
+      let btn = null, field = null;
+
+      function headText(td) {
+        const table = td.closest('table');
+        const row = table && table.tHead && table.tHead.rows[table.tHead.rows.length - 1];
+        if (!row || td.closest('thead')) return '';
+        let col = 0;
+        for (const c of td.parentElement.cells) { if (c === td) break; col += c.colSpan; }
+        for (const th of row.cells) { col -= th.colSpan; if (col < 0) return th.textContent.trim(); }
+        return '';
+      }
+      function isField(el) {
+        if (!el.matches('input, textarea') || /^(search|checkbox|radio|number|hidden|file|password)$/.test(el.type)) return false;
+        if (/^(material|description)$/.test(el.name) || /^(ol_description_|lbDesc_)/.test(el.id)) return true;
+        if (/MaterialList$/.test(el.getAttribute('list') || '')) return true;
+        const td = el.closest('td');
+        return !!td && HEAD.test(headText(td));
+      }
+      function cellInfo(target) {
+        if (target.closest(SKIP) || target.closest('input, textarea')) return null;
+        const td = target.closest('td');
+        if (!td || td.querySelector('input, textarea, select, br') || !HEAD.test(headText(td))) return null;
+        const badges = td.querySelectorAll('.code-badge');
+        let src = target.closest('.code-badge') || (badges.length === 1 ? badges[0] : null);
+        if (!src && badges.length > 1) return null;
+        if (!src) {
+          src = td.cloneNode(true);
+          src.querySelectorAll('small, i, sup, button, .desc-multi, .sk-note, .am-pill, [class*="star"]').forEach(n => n.remove());
+        }
+        const text = src.textContent.replace(/[★⭐]/g, '').trim();
+        return text && text !== '-' && text !== '—' ? { td, text } : null;
+      }
+      function fallbackCopy(text) {
+        const prev = document.activeElement;
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        ta.remove();
+        if (prev && prev.focus) prev.focus();
+        return ok;
+      }
+      function copyText(text) {
+        const done = ok => showToast(ok ? `Đã copy: ${text}` : 'Không copy được, hãy thử lại!', ok ? 'success' : 'error');
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => done(true), () => done(fallbackCopy(text)));
+        } else done(fallbackCopy(text));
+      }
+      function hideBtn() { if (btn) btn.style.display = 'none'; field = null; }
+      function showBtn(el) {
+        if (!btn) {
+          btn = document.createElement('button');
+          btn.type = 'button'; btn.id = 'mxCopyBtn'; btn.title = 'Copy'; btn.textContent = '⧉';
+          btn.addEventListener('mousedown', e => e.preventDefault()); // giữ nguyên con trỏ đang nhập
+          btn.addEventListener('click', e => {
+            e.preventDefault(); e.stopPropagation();
+            const v = field ? field.value.trim() : '';
+            if (v) copyText(v);
+          });
+        }
+        field = el;
+        (el.closest('dialog') || document.body).appendChild(btn);
+        const r = el.getBoundingClientRect();
+        btn.style.display = 'block';
+        btn.style.left = (r.right - 28) + 'px';
+        btn.style.top = (r.top + (r.height - 24) / 2) + 'px';
+      }
+
+      document.addEventListener('mouseover', e => {
+        const t = e.target;
+        if (!t.closest || t === btn) return;
+        if (isField(t)) {
+          if (t.readOnly) { t.classList.toggle('mx-copy', !!t.value.trim()); hideBtn(); }
+          else if (t.value.trim() && !t.disabled) showBtn(t);
+          else hideBtn();
+          return;
+        }
+        hideBtn();
+        const info = cellInfo(t);
+        if (info) info.td.classList.add('mx-copy');
+      }, true);
+      document.addEventListener('click', e => {
+        const t = e.target;
+        if (!t.closest || t === btn) return;
+        if (isField(t)) { if (t.readOnly && t.value.trim()) copyText(t.value.trim()); return; }
+        const info = cellInfo(t);
+        if (info) copyText(info.text);
+      }, true);
+      document.addEventListener('input', hideBtn, true);
+      window.addEventListener('scroll', hideBtn, true);
+      window.addEventListener('resize', hideBtn);
+    })();
+  </script>
+  <!-- ===== Bổ sung: Âm thanh khi đóng / thu nhỏ cửa sổ kiểu macOS (chỉ quan sát, KHÔNG đổi logic cũ) ===== -->
+  <script id="closeSoundJs">
+    (function () {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      let ac = null, last = 0;
+      const ready = () => { try { ac = ac || new AC(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} };
+      document.addEventListener('pointerdown', ready, true);
+      document.addEventListener('keydown', ready, true);
+
+      /* Tiếng "vút" nhẹ rồi "bụp" êm, tạo bằng Web Audio, không cần file âm thanh */
+      function play() {
+        if (!ac || ac.state !== 'running' || Date.now() - last < 200) return;
+        last = Date.now();
+        const t = ac.currentTime + .01, len = Math.floor(ac.sampleRate * .3);
+        const buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / len);
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = buf; f.type = 'bandpass'; f.Q.value = 1.4;
+        f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(350, t + .28);
+        g.gain.value = .22;
+        src.connect(f).connect(g).connect(ac.destination); src.start(t);
+        const o = ac.createOscillator(), og = ac.createGain();
+        o.frequency.setValueAtTime(420, t + .16); o.frequency.exponentialRampToValueAtTime(150, t + .28);
+        og.gain.setValueAtTime(.0001, t + .16); og.gain.exponentialRampToValueAtTime(.14, t + .18);
+        og.gain.exponentialRampToValueAtTime(.0001, t + .32);
+        o.connect(og).connect(ac.destination); o.start(t + .16); o.stop(t + .34);
+      }
+
+      const SEL = '.modal-backdrop, #hgmWin, #macNotes, #macTrash';
+      new MutationObserver(list => {
+        for (const m of list) {
+          const el = m.target, old = m.oldValue;
+          if (m.type === 'childList') {
+            if ([...m.removedNodes].some(n => n.id === 'amModal' && !n.dataset.macGhost)) play();
+          } else if (m.attributeName === 'hidden') {
+            if (el.id === 'pwmOverlay' && el.hidden && old === null) play();
+          } else {
+            const had = c => (' ' + (old || '') + ' ').includes(' ' + c + ' '), has = c => el.classList.contains(c);
+            if ((el.matches(SEL) && had('open') && !has('open')) ||
+                (el.id === 'pmOverlay' && !had('hidden') && has('hidden')) ||
+                (el === document.body && !had('dk-min') && has('dk-min'))) play();
+          }
+        }
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'hidden'] });
+    })();
+  </script>
+  <!-- ===== Bổ sung: Form đăng nhập kiểu macOS Liquid Glass (chỉ giao diện, KHÔNG đổi logic cũ) ===== -->
+  <style id="macLoginCss">
+    #loginOverlay .login-card { position: relative !important; width: min(340px, 92vw) !important; box-sizing: border-box !important; padding: 28px 28px 20px !important;
+      border: 0 !important; border-radius: 26px !important; color: #fff !important; overflow: visible !important;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif !important;
+      background: linear-gradient(160deg, rgba(255,255,255,.22), rgba(255,255,255,.07) 45%, rgba(255,255,255,.13)) !important;
+      -webkit-backdrop-filter: blur(28px) saturate(180%) !important; backdrop-filter: blur(28px) saturate(180%) !important;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,.75), inset 0 -1px 1px rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.2), 0 30px 70px rgba(0,0,0,.45) !important; }
+    #loginOverlay .login-card::before { content: none !important; }
+    #loginOverlay .login-brand { display: flex !important; flex-direction: column !important; align-items: center !important; gap: 10px !important; margin: 0 0 18px !important; text-align: center !important; }
+    #loginOverlay .login-brand .lg { width: 84px !important; height: 84px !important; border-radius: 50% !important; display: grid !important; place-items: center !important; font-size: 32px !important;
+      background: linear-gradient(180deg, rgba(255,255,255,.38), rgba(255,255,255,.1)) !important;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,.9), 0 10px 24px rgba(0,0,0,.3) !important; }
+    #loginOverlay .login-brand .t { font-size: 20px !important; font-weight: 600 !important; color: #fff !important; }
+    #loginOverlay .login-brand .s { font-size: 12.5px !important; color: rgba(255,255,255,.72) !important; }
+    /* Nhãn được ẩn khỏi mắt (vẫn còn cho trình đọc màn hình), thay bằng chữ mờ trong ô */
+    #loginOverlay .login-card label[for="loginUser"], #loginOverlay .login-card label[for="loginPass"] { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; }
+    #loginOverlay .inp { position: relative !important; margin: 0 0 10px !important; }
+    #loginOverlay .inp input { width: 100% !important; height: 38px !important; box-sizing: border-box !important; border-radius: 999px !important; border: 0 !important; outline: 0 !important;
+      padding-left: 38px !important; font-size: 14px !important; color: #fff !important; background: rgba(255,255,255,.16) !important;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,.4), inset 0 0 0 1px rgba(255,255,255,.14) !important; transition: background .2s, box-shadow .2s; }
+    #loginOverlay .inp input::placeholder { color: rgba(255,255,255,.6) !important; }
+    #loginOverlay .inp input:focus { background: rgba(255,255,255,.24) !important; box-shadow: 0 0 0 3.5px rgba(10,132,255,.65), inset 0 1px 1px rgba(255,255,255,.5) !important; }
+    #loginOverlay .inp input:-webkit-autofill { -webkit-text-fill-color: #fff !important; transition: background-color 99999s, color 99999s; }
+    #loginOverlay .login-btn { width: 100% !important; height: 38px !important; padding: 0 !important; margin-top: 4px !important; border: 0 !important; border-radius: 999px !important; font-size: 14px !important; font-weight: 600 !important; color: #fff !important;
+      background: linear-gradient(180deg, #3b9bff, #0a6fe8) !important; box-shadow: inset 0 1px 1px rgba(255,255,255,.55), 0 6px 16px rgba(0,90,220,.4) !important; }
+    #loginOverlay .login-btn:hover { filter: brightness(1.08); }
+    #loginOverlay .login-btn:active { transform: scale(.98); }
+    /* Vùng nút: Đăng nhập + Đổi mật khẩu */
+    #loginOverlay .login-btn { height: 44px !important; margin-top: 8px !important; display: flex !important; align-items: center !important; justify-content: center !important; gap: 8px !important;
+      letter-spacing: .2px; text-shadow: 0 1px 2px rgba(0,40,110,.45); transition: transform .15s, filter .2s, box-shadow .2s;
+      background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 50%), linear-gradient(180deg, #2f97ff, #0564e0) !important;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,.7), inset 0 -2px 4px rgba(0,40,120,.35), 0 8px 22px rgba(0,110,255,.42) !important; }
+    #loginOverlay .login-btn:hover { box-shadow: inset 0 1px 1px rgba(255,255,255,.8), inset 0 -2px 4px rgba(0,40,120,.35), 0 10px 28px rgba(0,130,255,.6) !important; }
+    #loginOverlay .login-card > button:not(.login-btn) { display: flex !important; align-items: center; justify-content: center; gap: 7px; margin: 16px auto 0 !important; height: 32px; padding: 0 16px !important;
+      border-radius: 999px !important; color: rgba(255,255,255,.92) !important; font-family: inherit; font-size: 12.5px !important; font-weight: 500; cursor: pointer;
+      background: rgba(255,255,255,.12) !important; box-shadow: inset 0 1px 1px rgba(255,255,255,.45), inset 0 0 0 1px rgba(255,255,255,.16); transition: background .2s, transform .15s; }
+    #loginOverlay .login-card > button:not(.login-btn):hover { background: rgba(255,255,255,.22) !important; }
+    #loginOverlay .login-card > button:not(.login-btn):active { transform: scale(.97); }
+    #loginOverlay .login-card > button:not(.login-btn)::before { content: ""; width: 14px; height: 14px; background: currentColor;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='8' cy='15' r='5'/%3E%3Cpath d='M12 11l9-8M17 7l3 3'/%3E%3C/svg%3E") center / contain no-repeat;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='8' cy='15' r='5'/%3E%3Cpath d='M12 11l9-8M17 7l3 3'/%3E%3C/svg%3E") center / contain no-repeat; }
+  </style>
+  <script>
+    (function () {
+      [['loginUser', 'Tài khoản'], ['loginPass', 'Mật khẩu']].forEach(([id, t]) => { const el = document.getElementById(id); if (el) el.placeholder = t; });
+    })();
+  </script>
+  <!-- ===== Bổ sung: Icon Đăng nhập / Đăng xuất kiểu macOS (chỉ giao diện) ===== -->
+  <style id="macAuthIconsCss">
+    /* Đăng xuất: ô bo góc kiểu icon hệ thống macOS + khung cửa và mũi tên */
+    body .topbar #logoutBtn .tb-ico.tb-ico-out { position: relative; width: 24px !important; height: 24px !important; flex: 0 0 24px !important; border-radius: 7px !important;
+      background: linear-gradient(180deg, #ff6b61, #ff3b30 55%, #e0261b) !important; box-shadow: inset 0 1px 1px rgba(255,255,255,.55), 0 1px 3px rgba(160,20,10,.35) !important; }
+    body .topbar #logoutBtn .tb-ico-out svg { display: none !important; }
+    body .topbar #logoutBtn .tb-ico-out::after { content: ""; position: absolute; inset: 4px; background: #fff;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 7V5a2.5 2.5 0 0 0-2.500-2.500H5.500A2.500 2.500 0 0 0 3 5v14a2.500 2.500 0 0 0 2.500 2.500h6A2.500 2.500 0 0 0 14 19v-2M9 12h12M17.500 8l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 7V5a2.5 2.5 0 0 0-2.500-2.500H5.500A2.500 2.500 0 0 0 3 5v14a2.500 2.500 0 0 0 2.500 2.500h6A2.500 2.500 0 0 0 14 19v-2M9 12h12M17.500 8l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat; }
+    /* Đăng nhập: mũi tên trong vòng tròn kiểu màn hình khóa macOS */
+    #loginOverlay .login-btn i.fa-right-to-bracket { display: none !important; }
+    #loginOverlay .login-btn::after { content: ""; order: 2; width: 20px; height: 20px; flex: 0 0 20px; background: #fff;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M7.500 12h9M12.500 8l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M7.500 12h9M12.500 8l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat; }
+  </style>
 </body>
 </html>
