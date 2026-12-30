@@ -17935,6 +17935,46 @@ body #orderModal .modal .ol-toolbar .ol-grp button.btn span { position:absolute;
     html[data-mode="dark"]:not([data-wall]) body::before { filter: brightness(.3) saturate(1.2); }
     html[data-mode="dark"][data-wall] body::before, html[data-mode="dark"][data-wall] #loginOverlay { box-shadow: inset 0 0 0 100vmax rgba(5,10,25,.45); }
   }
+  #wpOverlay .wp-cell { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+  #wpOverlay .wp-del { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(15,23,42,.72); color: #fff; font-size: 14px; line-height: 26px; cursor: pointer; }
+  #wpOverlay .wp-del:hover { background: #ef4444; }
+  #wpOverlay .wp-name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #wpOverlay .wp-cell { min-width: 0; }
+  #wpOverlay .wp-add .wp-thumb { display: flex; align-items: center; justify-content: center; border: 3px solid transparent; background: linear-gradient(180deg, rgba(120,120,128,.10), rgba(120,120,128,.18)) border-box; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.10), inset 0 1px 0 rgba(255,255,255,.7); transition: filter .15s, transform .1s; }
+  #wpOverlay .wp-plus { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #fff; color: #007aff; box-shadow: 0 0 0 .5px rgba(0,0,0,.06), 0 2px 6px rgba(0,0,0,.16); }
+  #wpOverlay .wp-plus svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  #wpOverlay .wp-add:hover .wp-thumb { filter: brightness(.96); }
+  #wpOverlay .wp-add:active .wp-thumb { transform: scale(.97); }
+  #wpOverlay .wp-add:focus-visible { outline: none; }
+  #wpOverlay .wp-add:focus-visible .wp-thumb { box-shadow: 0 0 0 3px rgba(0,122,255,.55); }
+  html[data-mode="dark"] #wpOverlay .wp-add .wp-thumb { box-shadow: inset 0 0 0 .5px rgba(255,255,255,.14); }
+  html[data-mode="dark"] #wpOverlay .wp-plus { background: rgba(255,255,255,.16); color: #0a84ff; }
+  /* Nút Giao diện kiểu macOS: icon Appearance + nút gạt */
+  body #modeBtn#modeBtn .tb-ico { background: linear-gradient(180deg, #48484a, #1c1c1e) !important; color: #fff !important; border-radius: 7px !important; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.22), 0 1px 3px rgba(0,0,0,.3) !important; }
+  body #modeBtn#modeBtn .tb-ico svg { width: 68%; height: 68%; display: block; }
+  #modeBtn .mac-switch { flex: none; position: relative; display: inline-block; width: 38px; height: 22px; margin-left: 8px; border-radius: 11px; background: rgba(120,120,128,.32); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.08); transition: background .25s; }
+  #modeBtn .mac-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,.25), 0 0 1px rgba(0,0,0,.2); transition: transform .25s cubic-bezier(.3,1.3,.5,1); }
+  html[data-mode="dark"] #modeBtn .mac-switch { background: #0a84ff; }
+  html[data-mode="dark"] #modeBtn .mac-switch::after { transform: translateX(16px); }
+  @media (prefers-reduced-motion: reduce) { #modeBtn .mac-switch, #modeBtn .mac-switch::after { transition: none; } }
+  /* Ẩn chữ Sáng/Tối, chỉ còn nút gạt */
+  #modeBtn .mode-state { display: none; }
+  #modeBtn .mac-switch { margin-left: auto; }
+  /* Nút đỏ - vàng - xanh kiểu macOS của cửa sổ Hình nền */
+  #wpOverlay .wp-head { gap: 8px; }
+  #wpOverlay .wp-head > span { margin-left: 4px; }
+  #wpOverlay .wp-close, #wpOverlay .wp-min, #wpOverlay .wp-max { flex: none; width: 14px; height: 14px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; color: rgba(0,0,0,.55); font: 700 12px/14px sans-serif; text-align: center; }
+  #wpOverlay .wp-min { background: #febc2e; }
+  #wpOverlay .wp-max { background: #28c840; }
+  #wpOverlay .wp-head:hover .wp-close::after { content: '×'; }
+  #wpOverlay .wp-head:hover .wp-min::after { content: '−'; }
+  #wpOverlay .wp-head:hover .wp-max::after { content: '+'; }
+  #wpOverlay.wp-full .wp-win { width: 100%; height: 100%; max-height: none; }
+  #wpOverlay.wp-full .wp-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  @media screen {
+    body.wp-docked .topbar { z-index: 10001; display: flex !important; }
+    body.wp-docked.topbar-hidden { padding-left: 51px; }
+  }
   @media print { #wpOverlay { display: none !important; } }
 </style>
 <script id="wpJs">
@@ -18079,6 +18119,8 @@ body #orderModal .modal .ol-toolbar .ol-grp button.btn span { position:absolute;
     save('wms_ui_mode', dark ? 'dark' : 'light');
     const t = document.querySelector('#modeBtn .mode-state');
     if (t) t.textContent = dark ? 'Tối' : 'Sáng';
+    const mb = document.getElementById('modeBtn');
+    if (mb) mb.setAttribute('aria-checked', String(dark));
   }
   new MutationObserver(list => {
     if (root.dataset.mode !== 'dark') return;
@@ -18090,17 +18132,49 @@ body #orderModal .modal .ol-toolbar .ol-grp button.btn span { position:absolute;
   /* ---------- Giao diện chọn trong Cài đặt ---------- */
   const overlay = document.createElement('div');
   overlay.id = 'wpOverlay'; overlay.hidden = true;
-  overlay.innerHTML = '<div class="wp-win" role="dialog" aria-modal="true" aria-label="Hình nền"><div class="wp-head"><button type="button" class="wp-close" aria-label="Đóng"></button><span>Hình nền</span></div><div class="wp-grid">' +
+  overlay.innerHTML = '<div class="wp-win" role="dialog" aria-modal="true" aria-label="Hình nền"><div class="wp-head"><button type="button" class="wp-close" aria-label="Đóng"></button><button type="button" class="wp-min" title="Thu nhỏ vào Dock" aria-label="Thu nhỏ vào Dock"></button><button type="button" class="wp-max" title="Phóng to / thu về" aria-label="Phóng to / thu về"></button><span>Hình nền</span></div><div class="wp-grid">' +
     [['', 'Mặc định', '']].concat(WALLS).map(w => '<button type="button" class="wp-item" data-id="' + w[0] + '"><span class="wp-thumb"></span>' + w[1] + '</button>').join('') + '</div></div>';
   document.body.appendChild(overlay);
   overlay.querySelectorAll('.wp-item').forEach(b => {
     const w = WALLS.find(x => x[0] === b.dataset.id);
     b.firstChild.style.backgroundImage = w ? w[2] : 'linear-gradient(160deg, #dbeafe, #e0e7ff 45%, #f3e8ff)';
   });
+  /* Nút vàng: thu nhỏ vào Dock trên thanh dọc; bấm icon để mở lại */
+  let dockBtn = null;
+  function showWin() {
+    if (dockBtn) { dockBtn.remove(); dockBtn = null; }
+    document.body.classList.remove('wp-docked');
+    overlay.hidden = false;
+  }
+  function minimizeWin() {
+    const dock = document.getElementById('mfDock');
+    overlay.hidden = true;
+    if (!dockBtn) {
+      dockBtn = document.createElement('button');
+      dockBtn.type = 'button';
+      dockBtn.title = 'Mở lại: Hình nền';
+      dockBtn.setAttribute('aria-label', dockBtn.title);
+      dockBtn.innerHTML = '<i class="fa-solid fa-image"></i>';
+      dockBtn.addEventListener('click', e => { e.stopPropagation(); showWin(); });
+    }
+    if (dock) {
+      dock.appendChild(dockBtn);
+      document.body.classList.add('wp-docked');
+      if (document.body.classList.contains('topbar-hidden') && typeof toggleTopbar === 'function') toggleTopbar(false);
+    } else {
+      dockBtn.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:10001;width:36px;height:36px;border:0;border-radius:10px;cursor:pointer';
+      document.body.appendChild(dockBtn);
+    }
+  }
   overlay.addEventListener('click', e => {
     e.stopPropagation();
+    if (e.target.closest('.wp-min')) { minimizeWin(); return; }
+    if (e.target.closest('.wp-max')) { overlay.classList.toggle('wp-full'); return; }
+    const del = e.target.closest('.wp-del');
+    if (del) { removeWall(del.dataset.del); return; }
     const item = e.target.closest('.wp-item');
-    if (item) setWall(item.dataset.id);
+    if (item && item.dataset.add) picker.click();
+    else if (item) setWall(item.dataset.id);
     else if (e.target === overlay || e.target.closest('.wp-close')) overlay.hidden = true;
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') overlay.hidden = true; });
@@ -18114,13 +18188,143 @@ body #orderModal .modal .ol-toolbar .ol-grp button.btn span { position:absolute;
       b.addEventListener('click', e => { e.stopPropagation(); fn(); });
       group.appendChild(b);
     };
-    make('wpBtn', 'fa-image', 'Hình nền', '', () => { overlay.hidden = false; });
-    make('modeBtn', 'fa-moon', 'Giao diện', '<span class="mode-state"></span>', () => setMode(root.dataset.mode === 'dark' ? 'light' : 'dark'));
+    make('wpBtn', 'fa-image', 'Hình nền', '', showWin);
+    make('modeBtn', 'fa-moon', 'Giao diện', '<span class="mode-state"></span><span class="mac-switch" aria-hidden="true"></span>', () => setMode(root.dataset.mode === 'dark' ? 'light' : 'dark'));
+    const modeBtn = document.getElementById('modeBtn');
+    modeBtn.setAttribute('role', 'switch');
+    modeBtn.querySelector('.tb-ico').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>';
   }
 
-  setWall(load('wms_ui_wall') || '');
+  /* ---------- Hình nền tự thêm: lưu trong IndexedDB riêng, không đụng tới dữ liệu kho ---------- */
+  const toast = (msg, type) => { if (typeof showToast === 'function') showToast(msg, type); else alert(msg); };
+  let dbP;
+  const openDb = () => dbP || (dbP = new Promise((ok, no) => {
+    const q = indexedDB.open('ProWMS_Wallpaper', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('walls', { keyPath: 'id' });
+    q.onsuccess = () => ok(q.result);
+    q.onerror = () => no(q.error);
+  }).catch(e => { dbP = null; throw e; }));
+  const tx = (mode, fn) => openDb().then(db => new Promise((ok, no) => {
+    const t = db.transaction('walls', mode), r = fn(t.objectStore('walls'));
+    t.oncomplete = () => ok(r.result);
+    t.onerror = t.onabort = () => no(t.error);
+  }));
+
+  const grid = overlay.querySelector('.wp-grid');
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button'; addBtn.className = 'wp-item wp-add'; addBtn.dataset.add = '1';
+  addBtn.innerHTML = '<span class="wp-thumb"><span class="wp-plus"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg></span></span>Thêm ảnh…';
+  const picker = document.createElement('input');
+  picker.type = 'file'; picker.accept = 'image/*'; picker.multiple = true; picker.hidden = true;
+  grid.appendChild(addBtn);
+  overlay.firstChild.appendChild(picker);
+
+  function addTile(rec) {
+    const value = 'url("' + rec.data + '")';
+    WALLS.push([rec.id, rec.name, value]);
+    const cell = document.createElement('div');
+    cell.className = 'wp-cell';
+    cell.innerHTML = '<button type="button" class="wp-item"><span class="wp-thumb"></span><span class="wp-name"></span></button><button type="button" class="wp-del" title="Xóa ảnh này" aria-label="Xóa ảnh này">✕</button>';
+    const item = cell.firstChild;
+    item.dataset.id = cell.lastChild.dataset.del = rec.id;
+    item.setAttribute('aria-pressed', String(root.dataset.wall === rec.id));
+    item.firstChild.style.backgroundImage = value;
+    item.lastChild.textContent = item.title = rec.name;
+    grid.insertBefore(cell, addBtn);
+  }
+
+  /* Thu nhỏ ảnh lớn (tối đa 2560px) để nhẹ máy */
+  const shrink = file => new Promise((ok, no) => {
+    const src = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 2560 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k));
+      c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(src);
+      ok(c.toDataURL('image/jpeg', .88));
+    };
+    img.onerror = () => { URL.revokeObjectURL(src); no(new Error('Không đọc được ảnh')); };
+    img.src = src;
+  });
+
+  picker.addEventListener('change', async () => {
+    const files = Array.from(picker.files);
+    picker.value = '';
+    let last = '';
+    for (const file of files) {
+      let rec;
+      try {
+        rec = { id: 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), name: file.name.replace(/\.[^.]+$/, ''), data: await shrink(file) };
+      } catch (e) { toast('Không đọc được ảnh: ' + file.name, 'error'); continue; }
+      try { await tx('readwrite', st => st.put(rec)); }
+      catch (e) { toast('Không lưu được ảnh, ảnh chỉ dùng đến khi tải lại trang.', 'error'); }
+      addTile(rec);
+      last = rec.id;
+    }
+    if (last) setWall(last);
+  });
+
+  async function removeWall(id) {
+    if (!confirm('Xóa ảnh nền này?')) return;
+    try { await tx('readwrite', st => st.delete(id)); }
+    catch (e) { toast('Không xóa được ảnh.', 'error'); return; }
+    const i = WALLS.findIndex(x => x[0] === id);
+    if (i > -1) WALLS.splice(i, 1);
+    const btn = grid.querySelector('.wp-del[data-del="' + id + '"]');
+    if (btn) btn.parentNode.remove();
+    if (root.dataset.wall === id) setWall('');
+  }
+
+  const savedWall = load('wms_ui_wall') || '';
+  if (savedWall.indexOf('u_') !== 0) setWall(savedWall);
+  tx('readonly', st => st.getAll()).then(list => {
+    list.forEach(addTile);
+    if (savedWall.indexOf('u_') === 0 && load('wms_ui_wall') === savedWall) setWall(savedWall);
+  }).catch(() => {});
   setMode(load('wms_ui_mode') === 'dark' ? 'dark' : 'light');
 })();
 </script>
+<!-- ===== Chế độ Dark: viên đăng nhập sáng, bỏ chữ; tiêu đề form dải màu sáng (chỉ CSS) ===== -->
+<style id="darkTitleFix">
+@media screen {
+  /* Bỏ chữ "Đang đăng nhập", chỉ còn vòng xoay (chữ vẫn giữ trong trang để logic cũ chạy như trước) */
+  body #loginOverlay #loginErr#loginErr.is-verifying { gap: 0; padding: 8px; }
+  body #loginOverlay #loginErr#loginErr.is-verifying > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* Bỏ vòng tròn bên ngoài, chỉ còn vòng xoay màu trắng (cả Sáng và Dark) */
+  html body #loginOverlay #loginErr#loginErr.is-verifying {
+    background: none !important; border: 0 !important; box-shadow: none !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  html body #loginOverlay #loginErr#loginErr.is-verifying::before,
+  html[data-mode="dark"] body #loginOverlay #loginErr#loginErr.is-verifying::before { width: 24px; height: 24px; background: #fff !important; }
+
+  /* Tiêu đề tất cả các form: dải màu sáng */
+  html[data-mode="dark"] body :is(
+    #panelTitle#panelTitle,
+    .modal-backdrop .modal .modal-header h3,
+    .am-modal .am-modal-head h4, .am-out-title h4,
+    #cbModal .cb-head h3,
+    #dupModal .dup-head > span:first-child,
+    #adModal .ad-title h3,
+    #wpOverlay .wp-head > span,
+    #pwmOverlay .pwm-title,
+    .login-card .login-brand .t
+  ):not(#_t1):not(#_t2) {
+    color: #cfe3ff !important;
+    background: linear-gradient(100deg, #ffffff 0%, #a9d8ff 50%, #d9ccff 100%) !important;
+    -webkit-background-clip: text !important; background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    text-shadow: none !important;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)) !important;
+  }
+  /* Số đếm / mã đi kèm trong tiêu đề giữ màu riêng, chỉ làm sáng hơn */
+  html[data-mode="dark"] body .modal-backdrop .modal .modal-header h3 > span[id] { -webkit-text-fill-color: currentColor !important; filter: brightness(1.6); }
+}
+</style>
 </body>
 </html>
