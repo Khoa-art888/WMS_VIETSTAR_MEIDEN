@@ -10980,12 +10980,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           const total = list.reduce((t, g) => t + g[1].length, 0);
 
           const msgs = [hgmRow('outbound', `<div class="hgm-msg"><i class="fa-solid fa-hourglass-half"></i> Có <b>${list.length}</b> DO trong Danh sách hàng chờ xuất (${total} dòng).</div>`)];
-          list.slice(0, 8).forEach(([k, items]) => {
+          list.forEach(([k, items]) => {   // [Mới] hiện đủ các DO
             msgs.push(hgmRow('outbound', `<div class="hgm-msg">
               <span class="code-badge">${escapeHtml(k || '(Chưa có DO)')}</span> chờ xuất ${items.length} dòng: ${items.slice(0, 3).map(it => escapeHtml(it.material) + ' (' + (Number(it.qtyPick) || 0).toLocaleString() + ')').join(', ')}${items.length > 3 ? '…' : ''}<br>
               <button type="button" class="hgm-link" data-do="${escapeHtml(k)}" onclick="hgMsgClose(); openPendingExport(this.dataset.do)">Xem hàng chờ xuất</button></div>`));
           });
-          if (list.length > 8) msgs.push(hgmRow('outbound', `<div class="hgm-msg">… và ${list.length - 8} DO khác.</div>`));
+          
           wrap.insertAdjacentHTML('beforeend', msgs.join(''));
 
           /* Cộng số DO chờ xuất vào badge chung */
@@ -11070,12 +11070,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           if (!wrap) return res;
 
           const msgs = [hgmRow('outbound', `<div class="hgm-msg hgm-green"><i class="fa-solid fa-box-open"></i> Có <b>${list.length}</b> DO trong Danh sách hàng chờ xuất đã có tồn để xuất hàng.</div>`)];
-          list.slice(0, 8).forEach(g => {
+          list.forEach(g => {   // [Mới] hiện đủ các DO
             msgs.push(hgmRow('outbound', `<div class="hgm-msg hgm-green">
               <span class="code-badge hgm-do-ready" role="button" tabindex="0" title="Bấm để xem dòng có tồn" data-do="${escapeHtml(g.doNo)}" onclick="hgMsgClose(); openPendingExport(this.dataset.do)">${escapeHtml(g.doNo || '(Chưa có DO)')}</span> ${g.full ? 'đủ tồn cho tất cả' : `có tồn ${g.ready.length}/${g.total}`} mã: ${g.ready.slice(0, 3).map(x => `${escapeHtml(x.material)} (cần ${num(x.need)}, tồn ${num(x.avail)})`).join(', ')}${g.ready.length > 3 ? '…' : ''}<br>
               <button type="button" class="hgm-link" data-do="${escapeHtml(g.doNo)}" onclick="hgMsgClose(); openPendingExport(this.dataset.do)">Đã có tồn để xuất hàng</button></div>`));
           });
-          if (list.length > 8) msgs.push(hgmRow('outbound', `<div class="hgm-msg">… và ${list.length - 8} DO khác đã có tồn.</div>`));
+          
           wrap.insertAdjacentHTML('beforeend', msgs.join(''));
 
           const fab = document.getElementById('hgmFab');
@@ -14221,12 +14221,15 @@ function macBadge(btn, n) {
   const TABS = [['master','Master data'],['inventory','Inventory'],['stocktake','Kiểm kê'],['stockcard','Stock Card'],['adjust','Stock Adjustment'],['outbound','Outbound'],['inbound','Inbound'],['inboundDocs','Chứng từ nhập'],['contSchedule','Lịch cont về'],['transfer','Transfer'],['putaway','Putaway'],['alert','Material Alert'],['hanging','Unplanned GI']];
   const box = (t, k) => `<td><input type="checkbox" data-t="${t}" data-k="${k}" style="width:auto"></td>`;
   $('pmRows').innerHTML = TABS.map(([t, n]) => `<tr><td style="text-align:left">${n}</td>${box(t,'o')}${box(t,'e')}${box(t,'d')}</tr>`).join('');
+  /* [Mới] Quyền hiện nút Sao lưu Firebase khi máy đang bật đồng bộ */
+  $('pmRows').insertAdjacentHTML('afterend', '<tbody><tr><td style="text-align:left">Sao lưu Firebase</td><td><input type="checkbox" id="pmCloud" style="width:auto"></td><td></td><td></td></tr></tbody>');
   let pass = '', users = [];
   const call = async data => (await fetch(AUTH_URL, { method: 'POST', body: JSON.stringify(Object.assign({ username: getSessionUser().username.toLowerCase(), permPassword: pass }, data)) })).json();
   function show() {
     const u = users[$('pmUser').selectedIndex];
     const list = String(u ? u.perms : '').split(',').map(x => x.split(':'));
     $('pmRows').querySelectorAll('input').forEach(c => { const has = k => list.some(p => p[0] === c.dataset.t && (p[1] || '').includes(k)); c.checked = c.dataset.k === 'o' ? !has('h') : has(c.dataset.k); });
+    $('pmCloud').checked = list.some(p => p[0] === 'cloud' && (p[1] || '').includes('e'));   // [Mới]
     document.querySelectorAll('#pmForm [data-all]').forEach(c => c.checked = false);
     $('pmErr').textContent = '';
   }
@@ -14268,6 +14271,7 @@ function macBadge(btn, n) {
           const k = c.dataset.k === 'o' ? (c.checked ? '' : 'h') : (c.checked ? c.dataset.k : '');
           if (k) map[c.dataset.t] = (map[c.dataset.t] || '') + k;
         });
+        if ($('pmCloud').checked) map.cloud = 'e';   // [Mới]
         if (!$('pmRows').querySelector('[data-k="o"]:checked')) { err.textContent = 'Phải mở ít nhất 1 tag!'; return; }
         const u = users[$('pmUser').selectedIndex];
         const perms = Object.keys(map).map(t => t + ':' + map[t]).join(',');
@@ -15109,6 +15113,7 @@ function macBadge(btn, n) {
     navigator.geolocation.getCurrentPosition(async p => {
       const lat = p.coords.latitude, lon = p.coords.longitude, raw = lat.toFixed(5) + ', ' + lon.toFixed(5);
       try { show(await name(lat, lon) || raw); } catch (e) { show(raw); }
+      try { localStorage.setItem('wmsPlaceText', text); } catch (e) {}   // [Mới] nhớ vị trí gần nhất
       busy = false;
       if (manual && !mini.hidden) showToast('Vị trí hiện tại: ' + text, 'info');
     }, err => {
@@ -15119,6 +15124,17 @@ function macBadge(btn, n) {
   }
   box.onclick = mini.onclick = () => locate(true);
 
+  /* [Mới] Tự lấy vị trí chỉ được hỏi quyền 1 lần duy nhất trên máy này; bấm ghim vẫn cập nhật như cũ */
+  const ASKED = 'wmsPlaceAsked', SAVED = 'wmsPlaceText';
+  async function autoLocate() {
+    last = Date.now();
+    let state = 'prompt';
+    try { state = (await navigator.permissions.query({ name: 'geolocation' })).state; } catch (e) {}
+    let asked = false;
+    try { asked = !!localStorage.getItem(ASKED); if (state === 'prompt') localStorage.setItem(ASKED, '1'); } catch (e) {}
+    if (state === 'granted' || (state === 'prompt' && !asked)) locate(false);
+  }
+
   /* Đi theo đồng hồ: rộng thì nằm dưới đồng hồ, hẹp thì thành nút ghim trên thanh dọc.
      Chỉ hỏi vị trí sau khi đã đăng nhập, tự cập nhật mỗi 10 phút */
   function sync() {
@@ -15126,10 +15142,11 @@ function macBadge(btn, n) {
     mini.hidden = !clock.hidden;
     if (!clock.hidden) { box.style.left = clock.style.left; box.style.width = clock.offsetWidth + 'px'; }
     const signedIn = !login || login.classList.contains('hidden');
-    if (signedIn && !document.body.classList.contains('wms-place-off') && !document.hidden && Date.now() - last > 600000) locate(false);
+    if (signedIn && !document.body.classList.contains('wms-place-off') && !document.hidden && Date.now() - last > 600000) autoLocate();
   }
   show('Vị trí hiện tại');
   text = '';
+  try { const saved = localStorage.getItem('wmsPlaceText'); if (saved) show(saved); } catch (e) {}   // [Mới]
   sync();
   setInterval(sync, 1000);
   window.addEventListener('resize', () => setTimeout(sync, 0));
@@ -19818,6 +19835,154 @@ window.addEventListener('click', e => {
   body #hgmWin#hgmWin:not(#_a):not(#_b) .hgm-msg button.hgx-more{background:none !important;border:0 !important;box-shadow:none !important;padding:2px 0;font-weight:700}
   body #hgmWin#hgmWin:not(#_a):not(#_b) .hgm-msg button.hgx-more,body #hgmWin#hgmWin:not(#_a):not(#_b) .hgm-msg button.hgx-more *{color:#007aff !important;-webkit-text-fill-color:#007aff !important}
   html[data-mode="dark"] body #hgmWin#hgmWin:not(#_a):not(#_b) .hgm-msg button.hgx-more,html[data-mode="dark"] body #hgmWin#hgmWin:not(#_a):not(#_b) .hgm-msg button.hgx-more *{color:#4db2ff !important;-webkit-text-fill-color:#4db2ff !important}
+</style>
+<!-- ===== [Mới] Đang bật đồng bộ: ẩn Sao lưu Firebase với staff chưa được admin cấp quyền ===== -->
+<style>
+  body.cb-staff-hide :is(#cbBtn, #dataMenuBtn, #dataSub) { display: none !important; }
+</style>
+<script>
+(function () {
+  const apply = window.wmsApplyRole;
+  function update() {
+    const u = getSessionUser();
+    const hide = !!localStorage.getItem('wmsLive') && !!u && String(u.role).trim().toLowerCase() !== 'admin'
+      && !String(u.perms || '').split(',').some(x => { const p = x.split(':'); return p[0] === 'cloud' && (p[1] || '').includes('e'); });
+    document.body.classList.toggle('cb-staff-hide', hide);
+    if (hide) document.getElementById('cbModal')?.classList.remove('open');
+  }
+  window.wmsApplyRole = function () { apply && apply.apply(this, arguments); update(); };
+  window.addEventListener('storage', update);   // tab khác bật/tắt đồng bộ hoặc đổi tài khoản
+  update();
+})();
+</script>
+<!-- ===== [Mới] Icon thông báo bung ra kiểu Dynamic Island (chỉ hiệu ứng) ===== -->
+<script id="hgx-island-icons">
+(function () {
+  const SPRING = 'cubic-bezier(.32,1.45,.4,1)';
+  let win = null, wasOpen = false, known = new Set();
+
+  function animate(list, whole) {
+    const bar = win.querySelector('.hgx-bar');
+    if (!bar || !list.length || !bar.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!bar.offsetWidth) return;
+    const icons = list.map(t => t.querySelector('.hgx-ico') || t);
+    if (whole) {   // viên "đảo" đen nằm sau icon: nở ra rồi tan (lớp riêng, không bị CSS cũ ép trong suốt)
+      bar.querySelector('.hgx-pill')?.remove();
+      // dùng vị trí bố cục (offset) để không bị lệch khi cửa sổ đang phóng to dần
+      const first = icons[0], last = icons[icons.length - 1], right = last.offsetLeft + last.offsetWidth;
+      const width = right - first.offsetLeft + 28, pill = document.createElement('div');
+      pill.className = 'hgx-pill';
+      pill.style.cssText = `position:absolute;z-index:-1;pointer-events:none;background:#000;border-radius:999px;`
+        + `left:${first.offsetLeft - 14}px;top:${first.offsetTop - 4}px;width:${width}px;height:${first.offsetHeight + 8}px`;
+      bar.prepend(pill);
+      pill.animate([
+        { opacity: 0, transform: 'scale(.15, .6)' },
+        { opacity: 1, transform: 'scale(.3, 1)', offset: .15, easing: SPRING },
+        { opacity: 1, transform: 'scale(1, 1)', offset: .45 },
+        { opacity: 1, transform: 'scale(1, 1)', offset: .72 },
+        { opacity: 0, transform: 'scale(1.08, 1.15)' }
+      ], { duration: 1500, delay: 150, fill: 'both' }).onfinish = () => pill.remove();
+    }
+    list.forEach((tab, i) => {
+      const dx = bar.offsetWidth / 2 - (icons[i].offsetLeft + icons[i].offsetWidth / 2);
+      const delay = (whole ? 500 : 0) + i * 120;
+      tab.animate([
+        { opacity: 0, filter: 'blur(10px)', transform: `translateX(${dx}px) scale(.3, .5)` },
+        { opacity: 1, filter: 'blur(0px)', transform: 'none' }
+      ], { duration: 750, delay, easing: SPRING, fill: 'backwards' });
+      tab.querySelector('.hgx-num')?.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.5)', offset: .6 }, { transform: 'scale(1)' }],
+        { duration: 500, delay: delay + 550, easing: 'ease-out', fill: 'backwards' });
+    });
+  }
+
+  // Chỉ chạy khi mở cửa sổ hoặc có nhóm mới, không lặp lại mỗi lần vẽ lại
+  function check() {
+    const open = win.classList.contains('open');
+    const tabs = [...win.querySelectorAll('.hgx-tab:not([hidden])')];
+    const picked = tabs.some(t => t.getAttribute('aria-pressed') === 'true');
+    if (open && !picked) {
+      if (!wasOpen) animate(tabs, true);
+      else animate(tabs.filter(t => !known.has(t.dataset.g)), false);
+    }
+    wasOpen = open && tabs.length > 0;
+    if (!picked) known = new Set(tabs.map(t => t.dataset.g));
+  }
+
+  function attach() {
+    if (win) return;
+    win = document.getElementById('hgmWin');
+    if (!win) return;
+    new MutationObserver(check).observe(win, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
+    check();
+  }
+  const render = hgMsgRender;
+  hgMsgRender = function () { const r = render.apply(this, arguments); attach(); return r; };
+  window.addEventListener('click', attach, true);
+  document.head.insertAdjacentHTML('beforeend', '<style>body #hgmWin .hgx-bar:not(:has([aria-pressed="true"])){position:relative;isolation:isolate}</style>');
+  attach();
+})();
+</script>
+<!-- ===== [Mới] Icon chờ trên đầu bảng nằm trong Dynamic Island đen, kính lỏng (chỉ giao diện) ===== -->
+<style id="hgx-island-dark">
+  body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-bar:has([aria-pressed="true"]) { top: 8px; gap: 0; }
+  body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-bar:has([aria-pressed="true"]) .hgx-tab[aria-pressed="false"] {
+    height: 30px; margin-top: -4px; padding: 0 6px; justify-content: center; border: 0; border-radius: 0; opacity: 1; filter: none;
+    background: linear-gradient(180deg, rgba(62,62,72,.94), rgba(14,14,18,.95) 45%, rgba(2,2,4,.96));
+    -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.32), inset 0 -1px 0 rgba(255,255,255,.12), 0 6px 12px -6px rgba(0,0,0,.6); }
+  /* bo tròn hai đầu viên đảo */
+  body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-bar:has([aria-pressed="true"]) .hgx-tab[aria-pressed="false"]:not(.hgx-tab[aria-pressed="false"] ~ *) {
+    padding-left: 11px; border-top-left-radius: 999px; border-bottom-left-radius: 999px; }
+  body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-bar:has([aria-pressed="true"]) .hgx-tab[aria-pressed="false"]:not(:has(~ .hgx-tab[aria-pressed="false"])) {
+    padding-right: 11px; border-top-right-radius: 999px; border-bottom-right-radius: 999px; }
+</style>
+<!-- ===== [Mới] Hiệu ứng cho Dynamic Island đen (chỉ giao diện) ===== -->
+<style id="hgx-island-fx">
+@media (prefers-reduced-motion: no-preference) {
+  /* vệt sáng lướt trên mặt kính */
+  body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-bar:has([aria-pressed="true"]) .hgx-tab[aria-pressed="false"] {
+    background: linear-gradient(110deg, transparent 40%, rgba(160,205,255,.28) 50%, transparent 60%) 0 0 / 300% 100% no-repeat,
+      linear-gradient(180deg, rgba(62,62,72,.94), rgba(14,14,18,.95) 45%, rgba(2,2,4,.96));
+    animation: hgxSheen 3.2s ease-in-out infinite; }
+  /* quầng sáng theo màu từng icon */
+  body #hgmWin#hgmWin .hgx-bar:has([aria-pressed="true"]) .hgx-tab[aria-pressed="false"] .hgx-ico { animation: hgxGlow 2.4s ease-in-out infinite; }
+  body #hgmWin#hgmWin .hgx-bar:has([aria-pressed="true"]) .hgx-tab[aria-pressed="false"] .hgx-ico > i { animation: hgxWiggle 3.6s ease-in-out infinite; }
+  body #hgmWin#hgmWin .hgx-bar:has([aria-pressed="true"]) .hgx-tab[aria-pressed="false"] .hgx-num { animation: hgxBeat 2.4s ease-in-out infinite; }
+  body #hgmWin#hgmWin .hgx-bar:has([aria-pressed="true"]) .hgx-tab ~ .hgx-tab[aria-pressed="false"] :is(.hgx-ico, .hgx-ico > i, .hgx-num) { animation-delay: .35s; }
+  /* di chuột: icon phóng to, nhấc nhẹ */
+  body #hgmWin#hgmWin:not(#_a):not(#_b):not(#_c) .hgx-bar:has([aria-pressed="true"]) .hgx-tab[aria-pressed="false"]:hover .hgx-ico { transform: translateY(-1px) scale(1.2); }
+}
+@keyframes hgxSheen { 0% { background-position: 100% 0, 0 0; } 55%, 100% { background-position: 0% 0, 0 0; } }
+@keyframes hgxGlow { 0%, 100% { box-shadow: 0 0 2px 0 var(--a); } 50% { box-shadow: 0 0 11px 2px var(--a); } }
+@keyframes hgxWiggle { 0%, 72%, 100% { transform: none; } 78% { transform: rotate(-14deg) scale(1.15); } 85% { transform: rotate(11deg) scale(1.15); } 92% { transform: rotate(-5deg); } }
+@keyframes hgxBeat { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.22); } 90% { transform: scale(.95); } }
+</style>
+<script id="hgx-island-pop">
+/* Khi chọn icon: viên đảo co giãn đàn hồi từ giữa bung ra */
+window.addEventListener('click', e => {
+  if (!e.target.closest?.('#hgmWin .hgx-tab') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  requestAnimationFrame(() => document.querySelectorAll('#hgmWin .hgx-bar:has([aria-pressed="true"]) .hgx-tab[aria-pressed="false"]').forEach((t, i) =>
+    t.animate([{ opacity: 0, transform: 'scale(.3, .6)' }, { opacity: 1, transform: 'scale(1.1, 1.12)', offset: .6 }, { opacity: 1, transform: 'none' }],
+      { duration: 620, delay: 120 + i * 70, easing: 'cubic-bezier(.32,1.3,.5,1)', fill: 'backwards' })));
+}, true);
+</script>
+<!-- ===== [Mới] Giỏ hàng "đã về" chuyển động (chỉ giao diện) ===== -->
+<style id="arrCartFx">
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-mode="x"]) #arrCart:not([hidden]) { animation: arrHop 2.4s ease-in-out infinite; }
+  /* giỏ chạy tới, phanh và lắc */
+  html:not([data-mode="x"]) #arrCart svg { overflow: visible; transform-origin: 50% 90%; animation: arrDrive 2.4s ease-in-out infinite; }
+  /* kiện hàng rơi vào giỏ */
+  html:not([data-mode="x"]) #arrCart::before { content: ""; position: absolute; left: 14px; top: 9px; width: 7px; height: 7px; border-radius: 2px; background: linear-gradient(145deg, #ffe08a, #ff9f0a); pointer-events: none; animation: arrDrop 2.4s cubic-bezier(.5,0,.7,1) infinite; }
+  /* vòng sáng lan ra */
+  html:not([data-mode="x"]) #arrCart::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: arrRing 1.6s ease-out infinite; }
+  html:not([data-mode="x"]) #arrCart b { animation: arrBadge 2.4s ease-in-out infinite; }
+}
+@keyframes arrHop { 0%, 55%, 100% { transform: none; } 62% { transform: translateY(-4px); } 69% { transform: none; } 75% { transform: translateY(-2px); } 81% { transform: none; } }
+@keyframes arrDrive { 0% { transform: translateX(-4px) rotate(-6deg); } 20% { transform: translateX(3px) rotate(5deg); } 32%, 46% { transform: none; } 52% { transform: scale(1.12, .86); } 60% { transform: scale(.94, 1.08); } 70%, 88% { transform: none; } 100% { transform: translateX(-4px) rotate(-6deg); } }
+@keyframes arrDrop { 0%, 20% { opacity: 0; transform: translateY(-16px) rotate(-30deg); } 30% { opacity: 1; } 50% { opacity: 1; transform: none; } 58%, 100% { opacity: 0; transform: translateY(2px) scale(.5); } }
+@keyframes arrRing { 0% { box-shadow: 0 0 0 0 rgba(255,179,64,.75); } 100% { box-shadow: 0 0 0 9px rgba(255,179,64,0); } }
+@keyframes arrBadge { 0%, 48%, 70%, 100% { transform: scale(1); } 56% { transform: scale(1.35); } 63% { transform: scale(.92); } }
 </style>
 </body>
 </html>
