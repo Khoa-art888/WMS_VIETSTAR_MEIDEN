@@ -17225,6 +17225,7 @@ function macBadge(btn, n) {
   }, true);
   const orig = hgMsgRender;
   hgMsgRender = function () { const r = orig.apply(this, arguments); try { draw(); } catch (e) { console.error(e); } return r; };
+  window.wmsSound = { list: SOUNDS, get: () => picked, set: (id, silent) => { picked = id; try { localStorage.setItem('hgMsgSound', id); } catch (e) {} draw(); if (!silent) preview(); } };
 })();
 </script>
 <style id="tahoe-messenger-glass">
@@ -19618,21 +19619,33 @@ body #hgmWin#hgmWin:not(#_a):not(#_b) .hgm-msg .hgm-link:hover { background: var
     });
   }
 
+  /* Nhớ nơi đã tìm thấy mã của từng dòng: chỉ quét toàn bộ thuộc tính ở lần đầu */
+  const found = new WeakMap();
+  function recordOf(tr, byId) {
+    const c = found.get(tr);
+    if (c && (c.el === tr || tr.contains(c.el)) && c.el.getAttribute(c.name) === c.value) {
+      const r = byId.get(c.id);
+      if (r) return r;
+    }
+    for (const el of [tr, ...tr.getElementsByTagName('*')]) {
+      for (const a of el.attributes) {
+        for (const id of [a.value, ...a.value.split(/['"]/)]) {
+          const r = byId.get(id);
+          if (r) { found.set(tr, { el, name: a.name, value: a.value, id }); return r; }
+        }
+      }
+    }
+    return null;
+  }
+
   function run() {
     const head = document.querySelector('#tableHead tr');
     if (head && TABS.includes(currentTab)) {
       const byId = new Map((state[currentTab] || []).map(r => [String(r.id), r]));
       const orders = new Map((state.outboundOrders || []).map(o => [o.id, o]));
       decorate(head, document.querySelectorAll('#tableBody tr'), DATE_HEAD, tr => {
-        for (const el of [tr, ...tr.querySelectorAll('*')]) {
-          for (const a of el.attributes) {
-            for (const id of [a.value, ...a.value.split(/['"]/)]) {
-              const r = byId.get(id);
-              if (r) return show(r.createdBy || (orders.get(r.orderId) || {}).createdBy);
-            }
-          }
-        }
-        return null;
+        const r = recordOf(tr, byId);
+        return r ? show(r.createdBy || (orders.get(r.orderId) || {}).createdBy) : null;
       });
     }
     document.querySelectorAll('.am-out-table').forEach(t => {
@@ -19649,7 +19662,12 @@ body #hgmWin#hgmWin:not(#_a):not(#_b) .hgm-msg .hgm-link:hover { background: var
     queued = true;
     queueMicrotask(() => { queued = false; run(); });
   }
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  /* Chỉ chạy lại khi bảng thay đổi; đồng hồ, thông báo, cửa sổ khác... được bỏ qua */
+  const AREA = '#tableHead, #tableBody, .am-out-table';
+  const touchesTable = m => (m.target.closest && m.target.closest(AREA)) ||
+    [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches(AREA) || n.querySelector(AREA)));
+  new MutationObserver(list => { if (!queued && list.some(touchesTable)) schedule(); })
+    .observe(document.body, { childList: true, subtree: true });
   schedule();
 })();
 </script>
@@ -21074,5 +21092,441 @@ html[data-mode="dark"] #toastContainer .toast.mac-hello {
   }, true);
 })();
 </script>
+<!-- ===== Bổ sung: Công tắc bật/tắt Liquid Glass (KHÔNG đổi logic cũ) ===== -->
+<style id="lgToggleCss">
+html.lg-off *:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off *::before:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off *::after:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off *::backdrop:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.lg-off, html.lg-off body { background: #ececee !important; }
+html.lg-off body::before { display: none !important; }
+html.lg-off .topbar:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .kpi-card:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .panel:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off body .tabs-bar:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .tab-btn:not(.active):not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .lbq-switch:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .dc-rotbar:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .sc-total:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #wmsClock:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #wmsPlace:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z) { background: #fff !important; border-color: #d8d8dc !important; box-shadow: 0 1px 3px rgba(0,0,0,.08) !important; }
+html.lg-off body .topbar::before:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z) { display: none !important; }
+html.lg-off .modal:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .am-modal:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .modal-backdrop .modal:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #macDlg .mc-box:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #cbModal .cb-box:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #adModal .ad-box:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #mdDup .md-box:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #doneAllDlg:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #wpOverlay .wp-win:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #tbGroup:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .tab-dd-menu:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #hgmWin:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #hgPendingPanel:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #macTrash:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #macNotes:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off :is(#arrPanel, #arrSheet):not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #saModal .modal:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #pdModal .modal.wide:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #hangingModal .hg-head:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z) { background: #f6f6f8 !important; border-color: #d1d1d6 !important; }
+html.lg-off .panel .panel-header:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #hgmWin .hgm-row > .hgm-msg:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #hgmWin .hgc-nav:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #ivhModal thead th:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #pdModal th:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .sc-glass:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off body #orderDoModal #orderDoModalList label.do-chip:not(:has(:checked)):not(#_z):not(#_z):not(#_z):not(#_z):not(#_z) { background: #fff !important; }
+html.lg-off input:not([type=checkbox]):not([type=radio]):not([type=file]):not(#pwmPass):not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off select:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off textarea:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .btn-outline:not(.mac-ico):not(.ico-only):not(#_z):not(#_z):not(#_z):not(#_z):not(#_z) { background-color: #fff !important; }
+html.lg-off :is(#cpOverlay,#pmOverlay,#loginOverlay) .login-card:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #pwmOverlay .pwm-win:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off #arrCart:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z),
+html.lg-off .toast:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z) { background: #2c2c2e !important; border-color: #48484a !important; }
+html.lg-off #pwmOverlay input:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z) { background-color: #3a3a3c !important; }
+#lgBtn .tb-sw { margin-left: auto; position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: #94a3b8; transition: background .2s; }
+#lgBtn .tb-sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
+#lgBtn[aria-checked="true"] .tb-sw { background: #34c759; }
+#lgBtn[aria-checked="true"] .tb-sw::after { transform: translateX(14px); }
+body .topbar #tbGroup #lgBtn .tb-ico { background: radial-gradient(circle at 30% 22%, #a5e4ff, #0a7aff 70%); }
+</style>
+<script id="lgToggleJs">
+(function () {
+  const group = document.getElementById('setGroup') || document.getElementById('tbGroup');
+  const KEY = 'wmsLiquidGlass';   // chỉ lưu '0' khi người dùng tắt; mặc định là bật
+  let on = true;
+  try { on = localStorage.getItem(KEY) !== '0'; } catch (e) {}
+  const apply = () => document.documentElement.classList.toggle('lg-off', !on);
+  apply();
+  if (!group) return;
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.id = 'lgBtn'; btn.className = 'user-chip'; btn.style.cursor = 'pointer';
+  btn.setAttribute('role', 'switch');
+  btn.title = 'Bật/tắt giao diện Liquid Glass';
+  btn.innerHTML = '<span class="tb-ico"><i class="fa-solid fa-droplet"></i></span><span class="tb-lbl">Liquid Glass</span><span class="tb-sw" aria-hidden="true"></span>';
+  btn.setAttribute('aria-checked', String(on));
+  group.append(btn);
+  btn.addEventListener('click', e => {
+    e.stopPropagation();   // giữ menu mở
+    on = !on; apply();
+    btn.setAttribute('aria-checked', String(on));
+    try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (err) {}
+  });
+})();
+</script>
+<style id="modeSizeCss">
+  /* Nút Giao diện: cùng kích cỡ với các mục Cài đặt khác */
+  body .topbar #tbGroup #modeBtn#modeBtn { height: 36px !important; min-height: 0; padding: 0 8px !important; }
+  body .topbar #tbGroup #modeBtn#modeBtn .tb-ico { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 50% !important; }
+  body .topbar #tbGroup #modeBtn#modeBtn .tb-ico svg { width: 15px; height: 15px; }
+  body .topbar #tbGroup #modeBtn#modeBtn .mac-switch { width: 34px; height: 20px; border-radius: 10px; }
+  body .topbar #tbGroup #modeBtn#modeBtn .mac-switch::after { width: 16px; height: 16px; }
+  html[data-mode="dark"] body .topbar #tbGroup #modeBtn#modeBtn .mac-switch::after { transform: translateX(14px); }
+</style>
+<style id="swKnobCss">
+  /* Nút tròn luôn trắng ở cả chế độ sáng và tối */
+html body #tbGroup .tb-sw:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z)::after,
+html body #tbGroup .mac-switch:not(#_z):not(#_z):not(#_z):not(#_z):not(#_z)::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='16' height='16' fill='white'/%3E%3C/svg%3E") !important; }
+</style>
+<!-- ===== Bổ sung: Âm thanh + Độ sáng trong Cài đặt (KHÔNG đổi logic cũ) ===== -->
+<style id="avCss">
+  body .topbar #tbGroup #sndBtn .tb-ico { background: radial-gradient(circle at 30% 22%, #ff9db0, #ff2d55 70%); }
+  body .topbar #tbGroup #briBtn .tb-ico { background: radial-gradient(circle at 30% 22%, #ffe28a, #ff9f0a 70%); }
+  #wmsDim { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; background: #000; opacity: 0; }
+  .av-win { position: fixed; top: 80px; right: 20px; z-index: 10002; width: min(290px, calc(100vw - 24px)); padding: 12px; border: 1px solid rgba(0,0,0,.1); border-radius: 18px; background: rgba(246,246,248,.94); color: #1d1d1f; box-shadow: 0 20px 50px rgba(0,0,0,.3); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .av-win[hidden] { display: none; }
+  .av-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-weight: 700; }
+  .av-head button { width: 13px; height: 13px; padding: 0; border: 0; border-radius: 50%; background: #ff5f57; cursor: pointer; }
+  .av-card { overflow: auto; max-height: 55vh; border-radius: 12px; background: #fff; }
+  .av-card button { display: flex; justify-content: space-between; width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid rgba(60,60,67,.12); background: none; color: inherit; font: inherit; cursor: pointer; }
+  .av-card button[aria-checked="true"] { color: #007aff; font-weight: 600; }
+  .av-card button[aria-checked="true"]::after { content: "✓"; }
+  .av-slide { display: flex; align-items: center; gap: 10px; padding: 14px 12px; }
+  .av-slide input { flex: 1; min-width: 0; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 11px; -webkit-appearance: none; appearance: none; background: rgba(120,120,128,.28) !important; }
+  .av-slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20' fill='white'/%3E%3C/svg%3E"); box-shadow: 0 1px 5px rgba(0,0,0,.4); cursor: pointer; }
+  .av-slide input::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20' fill='white'/%3E%3C/svg%3E"); box-shadow: 0 1px 5px rgba(0,0,0,.4); cursor: pointer; }
+  @media print { #wmsDim, .av-win { display: none !important; } }
+</style>
+<script id="avJs">
+(function () {
+  const dim = document.createElement('div');
+  dim.id = 'wmsDim'; dim.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(dim);
+  let level = 100;
+  try { level = Math.min(100, Math.max(30, Number(localStorage.getItem('wmsBrightness')) || 100)); } catch (e) {}
+  const light = v => { dim.style.opacity = (100 - v) / 100; };
+  light(level);
+
+  const group = document.getElementById('setGroup') || document.getElementById('tbGroup');
+  if (!group) return;
+  const wins = [];
+  /* Đỏ: đóng và trả về như trước khi mở. Xanh: đồng ý, giữ thay đổi. Cả hai đều phát âm đóng. */
+  function panel(win, begin, cancel) {
+    const red = win.querySelector('.av-head button'), ok = document.createElement('button');
+    ok.type = 'button'; ok.className = 'av-ok'; ok.title = 'Đồng ý'; ok.setAttribute('aria-label', 'Đồng ý');
+    red.after(ok);
+    win.wmsClose = (keep, silent) => {
+      if (win.hidden) return;
+      if (!keep) cancel();
+      win.hidden = true;
+      if (!silent && window.wmsCloseSound) window.wmsCloseSound();
+    };
+    win.wmsOpen = () => {
+      document.querySelectorAll('.av-win').forEach(w => w.wmsClose && w.wmsClose(false, true));
+      begin(); win.hidden = false;
+    };
+    win.addEventListener('click', e => e.stopPropagation());
+    red.addEventListener('click', () => win.wmsClose(false));
+    ok.addEventListener('click', () => win.wmsClose(true));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') win.wmsClose(false); });
+  }
+  window.wmsPanel = panel;
+  function add(id, icon, label, body) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.id = id; btn.className = 'user-chip'; btn.style.cursor = 'pointer';
+    btn.innerHTML = '<span class="tb-ico"><i class="fa-solid ' + icon + '"></i></span><span class="tb-lbl">' + label + '</span>';
+    group.append(btn);
+    const win = document.createElement('div');
+    win.className = 'av-win'; win.hidden = true;
+    win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', label);
+    win.innerHTML = '<div class="av-head"><button type="button" title="Đóng" aria-label="Đóng"></button>' + label + '</div>' + body;
+    document.body.appendChild(win);
+    wins.push(win);
+    btn.addEventListener('click', e => { e.stopPropagation(); win.wmsOpen(); });
+    return win;
+  }
+
+  const sndWin = add('sndBtn', 'fa-volume-high', 'Âm thanh', '<div class="av-card" role="radiogroup"></div>');
+  let oldSound;
+  function drawSounds(win) {
+    const card = win.querySelector('.av-card'), snd = window.wmsSound;
+    if (!snd) { card.textContent = 'Chưa tải được danh sách chuông'; return; }
+    card.innerHTML = snd.list.map(([id, name]) => '<button type="button" role="radio" data-id="' + id + '" aria-checked="' + (id === snd.get()) + '">' + name + '</button>').join('');
+    card.onclick = e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      snd.set(b.dataset.id);
+      card.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+    };
+  }
+  panel(sndWin,
+    () => { oldSound = window.wmsSound && window.wmsSound.get(); drawSounds(sndWin); },
+    () => { if (window.wmsSound && window.wmsSound.get() !== oldSound) window.wmsSound.set(oldSound, true); });
+
+  const bri = add('briBtn', 'fa-sun', 'Độ sáng', '<div class="av-card av-slide"><i class="fa-regular fa-sun"></i><input type="range" min="30" max="100" aria-label="Độ sáng màn hình"><i class="fa-solid fa-sun"></i></div>');
+  const range = bri.querySelector('input');
+  range.value = level;
+  const setLevel = v => {
+    range.value = v; light(v);
+    try { localStorage.setItem('wmsBrightness', v); } catch (e) {}
+  };
+  range.addEventListener('input', () => setLevel(range.value));
+  let oldLevel = level;
+  panel(bri, () => { oldLevel = range.value; }, () => setLevel(oldLevel));
+})();
+</script>
+<style id="avGlassCss">
+  /* Cửa sổ Âm thanh / Độ sáng: giữa màn hình, Liquid Glass kiểu macOS */
+  .av-win { top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%); width: min(300px, calc(100vw - 24px)); padding: 14px; border-radius: 28px; border: 1px solid rgba(255,255,255,.7);
+    background: linear-gradient(155deg, rgba(255,255,255,.66), rgba(255,255,255,.34) 48%, rgba(205,220,255,.52));
+    -webkit-backdrop-filter: blur(28px) saturate(190%); backdrop-filter: blur(28px) saturate(190%);
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,.95), inset 0 -1px 1px rgba(255,255,255,.6), 0 0 0 .5px rgba(0,0,0,.12), 0 28px 70px rgba(20,30,70,.34); animation: avIn .22s cubic-bezier(.3,1.25,.5,1); }
+  @keyframes avIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.92); } }
+  .av-head { position: relative; justify-content: center; min-height: 22px; margin-bottom: 12px; font-size: 14px; }
+  .av-head button { position: absolute; left: 4px; top: 4px; width: 14px; height: 14px; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.2); }
+  .av-head button:hover::after { content: "×"; display: block; font: 700 12px/14px sans-serif; color: rgba(0,0,0,.6); }
+  .av-card { max-height: calc(100vh - 110px); padding: 5px; border-radius: 18px; background: rgba(255,255,255,.5); box-shadow: inset 0 1px 1px rgba(255,255,255,.9), 0 4px 14px rgba(30,41,90,.1); scrollbar-width: thin; }
+  .av-card button { align-items: center; min-height: 33px; border: 0; border-radius: 999px; transition: background .15s; }
+  .av-card button:hover { background: rgba(255,255,255,.75); }
+  .av-card button[aria-checked="true"] { color: #fff; background: linear-gradient(180deg, #3b9bff, #007aff); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 4px 10px rgba(0,122,255,.35); }
+  .av-card.av-slide { padding: 14px; }
+  html.lg-off .av-win { background: #f6f6f8; }
+  html.lg-off .av-card { background: #fff; }
+  @media (prefers-reduced-motion: reduce) { .av-win { animation: none; } }
+</style>
+<!-- ===== Bổ sung: Ảnh đại diện người dùng (KHÔNG đổi logic cũ) ===== -->
+<style id="avatarCss">
+  body .topbar #tbGroup #userChip#userChip { cursor: pointer; }
+  .pf-pic { display: grid; place-items: center; width: 112px; height: 112px; margin: 4px auto 14px; border-radius: 50%; background: linear-gradient(180deg, #a8b0bd, #7d8795) center / cover; color: #fff; font-size: 44px; box-shadow: 0 8px 22px rgba(20,30,70,.28); }
+  .pf-win .av-card button { justify-content: center; }
+  .pf-win .av-card button:disabled { opacity: .4; cursor: default; }
+</style>
+<script id="avatarJs">
+(function () {
+  const chip = document.getElementById('userChip');
+  const ico = chip && chip.querySelector('.tb-ico');
+  if (!ico) return;
+  const key = () => { const u = getSessionUser() || {}; return u.username ? 'wmsAvatar:' + u.username : ''; };
+  const read = () => { try { return (key() && localStorage.getItem(key())) || ''; } catch (e) { return ''; } };
+  const icon = ico.innerHTML;
+
+  const win = document.createElement('div');
+  win.className = 'av-win pf-win'; win.hidden = true;
+  win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Ảnh đại diện');
+  win.innerHTML = '<div class="av-head"><button type="button" class="pf-close" title="Đóng" aria-label="Đóng"></button>Ảnh đại diện</div>' +
+    '<div class="pf-pic"></div><div class="av-card"><button type="button" class="pf-add">Chọn ảnh…</button><button type="button" class="pf-del">Xóa ảnh</button></div>' +
+    '<input type="file" accept="image/*" hidden>';
+  document.body.appendChild(win);
+  const pic = win.querySelector('.pf-pic'), file = win.querySelector('input'), del = win.querySelector('.pf-del');
+
+  function show() {
+    const src = read(), url = src ? 'url("' + src + '")' : '';
+    if (src) {
+      ico.style.setProperty('background', url + ' center / cover no-repeat', 'important');
+      ico.innerHTML = '';
+    } else {
+      ico.style.removeProperty('background');
+      if (!ico.firstChild) ico.innerHTML = icon;
+    }
+    pic.style.backgroundImage = url;
+    pic.innerHTML = src ? '' : icon.replace('<svg ', '<svg width="56" height="56" ');
+    del.disabled = !src;
+  }
+
+  function save(f) {
+    const img = new Image(), src = URL.createObjectURL(f);
+    const fail = () => { if (typeof showToast === 'function') showToast('Không lưu được ảnh này', 'error'); };
+    img.onload = () => {
+      if (win.hidden) { URL.revokeObjectURL(src); return; }
+      const c = document.createElement('canvas'), side = Math.min(img.width, img.height);
+      c.width = c.height = 192;   // cắt vuông giữa ảnh, thu nhỏ để nhẹ bộ nhớ
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 192, 192);
+      URL.revokeObjectURL(src);
+      try { localStorage.setItem(key(), c.toDataURL('image/jpeg', .88)); show(); } catch (e) { fail(); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(src); fail(); };
+    img.src = src;
+  }
+
+  chip.title = 'Bấm để đổi ảnh đại diện';
+  chip.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!key()) return;
+    win.wmsOpen();
+  });
+  let oldKey = '', oldPic = '';
+  window.wmsPanel(win, () => { oldKey = key(); oldPic = read(); show(); }, () => {
+    try { if (oldPic) localStorage.setItem(oldKey, oldPic); else localStorage.removeItem(oldKey); } catch (e) {}
+    show();
+  });
+  file.addEventListener('click', e => e.stopPropagation());
+  win.querySelector('.pf-add').addEventListener('click', () => file.click());
+  del.addEventListener('click', () => { try { localStorage.removeItem(key()); } catch (e) {} show(); });
+  file.addEventListener('change', () => { if (file.files[0]) save(file.files[0]); file.value = ''; });
+  /* Đổi tài khoản thì đổi theo ảnh của tài khoản đó */
+  new MutationObserver(() => { win.hidden = true; show(); }).observe(chip, { attributes: true, attributeFilter: ['style'] });
+  new MutationObserver(show).observe(document.getElementById('userNameLabel'), { childList: true });
+  show();
+})();
+</script>
+<style id="avDotCss">
+  .av-head button.av-ok { left: 26px; background: #28c840; }
+  .av-head button.av-ok:hover::after { content: "✓"; font-size: 10px; }
+</style>
+<!-- ===== Bổ sung: Đồng bộ ảnh đại diện ở mọi nơi (khối riêng, KHÔNG đổi logic cũ) ===== -->
+<style id="avSyncCss">
+  /* Logo tròn: màn hình đăng nhập + thanh trên */
+  html.wms-av body :is(.brand-logo, .lg):has(> .mac-user):not(#_a):not(#_b) { background: var(--wms-av) center / cover no-repeat !important; }
+  html.wms-av :is(.brand-logo, .lg) > .mac-user { visibility: hidden; }
+  /* Toast "Xin chào" */
+  html.wms-av #toastContainer#toastContainer .toast.mac-hello > i { background: var(--wms-av) center / cover no-repeat !important; }
+  html.wms-av #toastContainer#toastContainer .toast.mac-hello > i::before { content: none !important; }
+  /* Ghi chú do chính mình tạo */
+  html.wms-av #macNotes#macNotes .hl-user.wms-me { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -.2em; border-radius: 50%; background: var(--wms-av) center / cover no-repeat !important; }
+  html.wms-av #macNotes#macNotes .hl-user.wms-me::before { content: none !important; }
+</style>
+<script id="avSyncJs">
+(function () {
+  const root = document.documentElement, input = document.getElementById('loginUser');
+  const get = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+
+  // Ảnh của một tài khoản (không phân biệt hoa/thường khi gõ ở ô đăng nhập)
+  function picOf(name) {
+    if (!name) return '';
+    const exact = get('wmsAvatar:' + name);
+    if (exact) return exact;
+    try {
+      const want = ('wmsAvatar:' + name).toLowerCase();
+      const k = Object.keys(localStorage).find(x => x.toLowerCase() === want);
+      return k ? get(k) : '';
+    } catch (e) { return ''; }
+  }
+
+  function markNotes(user) {
+    const names = user ? [user.name, user.username].filter(Boolean) : [];
+    document.querySelectorAll('#macNotes .hl-user').forEach(i => {
+      const t = (i.nextSibling && i.nextSibling.textContent) || '';
+      i.classList.toggle('wms-me', names.some(n => t === n || t.startsWith(n + ':') || t.startsWith(n + ' · ')));
+    });
+  }
+
+  function sync() {
+    const user = getSessionUser();
+    if (user) { try { localStorage.setItem('wmsAvatarLast', user.username); } catch (e) {} }
+    // Đã đăng nhập: ảnh của mình. Chưa đăng nhập: theo tài khoản đang gõ, nếu để trống thì tài khoản dùng gần nhất
+    const src = picOf(user ? user.username : ((input && input.value.trim()) || get('wmsAvatarLast')));
+    if (src) root.style.setProperty('--wms-av', 'url("' + src + '")');
+    else root.style.removeProperty('--wms-av');
+    root.classList.toggle('wms-av', !!src);
+    markNotes(user);
+  }
+
+  const watch = (el, opt) => { if (el) new MutationObserver(sync).observe(el, opt); };
+  watch(document.querySelector('.pf-pic'), { attributes: true, attributeFilter: ['style'] });   // chọn / xóa / hủy ảnh
+  watch(document.getElementById('userChip'), { attributes: true, attributeFilter: ['style'] }); // đăng nhập / đăng xuất
+  watch(document.getElementById('userNameLabel'), { childList: true });
+  watch(document.getElementById('macNotes'), { childList: true, subtree: true });
+  if (input) ['input', 'change'].forEach(t => input.addEventListener(t, sync));
+  window.addEventListener('storage', sync);   // đổi ảnh ở tab khác
+  sync();
+})();
+</script>
+<!-- ===== Bổ sung: Chọn ảnh đại diện từ thư mục Hình ảnh (khối riêng, KHÔNG đổi logic cũ) ===== -->
+<script id="avPicturesJs">
+(function () {
+  const win = document.querySelector('.pf-win');
+  if (!win) return;
+  const add = win.querySelector('.pf-add'), file = win.querySelector('input[type="file"]');
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'pf-pictures'; btn.textContent = 'Chọn từ thư mục Hình ảnh…';
+  add.after(btn);
+
+  btn.addEventListener('click', async () => {
+    // Trình duyệt không hỗ trợ (Firefox, Safari, điện thoại): mở hộp chọn ảnh như cũ
+    if (!window.showOpenFilePicker) { file.click(); return; }
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        id: 'wmsAvatarPictures', startIn: 'pictures',
+        types: [{ description: 'Hình ảnh', accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'] } }]
+      });
+      // Đưa ảnh vào đúng ô chọn ảnh cũ, để phần cắt và lưu chạy y như trước
+      const dt = new DataTransfer();
+      dt.items.add(await handle.getFile());
+      file.files = dt.files;
+      file.dispatchEvent(new Event('change'));
+    } catch (e) {
+      if (e.name !== 'AbortError') file.click();   // bấm Hủy thì thôi
+    }
+  });
+})();
+</script>
+<!-- ===== Bổ sung: Giao diện macOS cho cửa sổ Ảnh đại diện (chỉ CSS) ===== -->
+<style id="avMacCss">
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) { width: min(320px, calc(100vw - 24px)); padding: 0 16px 16px; border-radius: 14px; border: .5px solid rgba(0,0,0,.18); background: rgba(236,236,238,.9); color: #1d1d1f; -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.7), 0 24px 60px rgba(0,0,0,.32); font: 13px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-head { min-height: 44px; margin: 0 -16px 18px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; border-bottom: .5px solid rgba(0,0,0,.12); }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-head button { top: 16px; left: 14px; width: 12px; height: 12px; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-head button.av-ok { left: 34px; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-head button:hover::after { font: 700 10px/12px -apple-system, sans-serif; color: rgba(0,0,0,.6); }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .pf-pic { width: 104px; height: 104px; margin: 0 auto 18px; box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 6px 16px rgba(0,0,0,.18); }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card { padding: 0; border-radius: 10px; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.1), 0 1px 3px rgba(0,0,0,.06); }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button { position: relative; display: flex !important; align-items: center; justify-content: flex-start !important; gap: 10px; width: 100%; min-height: 40px; margin: 0; padding: 7px 12px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; color: inherit !important; font: inherit; text-align: left; transform: none !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button + button::before { }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button:not(:first-child) { background-image: linear-gradient(rgba(60,60,67,.14), rgba(60,60,67,.14)) !important; background-size: calc(100% - 46px) .5px !important; background-position: right top !important; background-repeat: no-repeat !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button:not(:disabled):hover { background-color: rgba(0,0,0,.045) !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button:not(:disabled):active { background-color: rgba(0,0,0,.09) !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button:focus-visible { outline: 3px solid rgba(0,122,255,.55); outline-offset: -3px; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button::before { content: "" !important; position: static !important; flex: 0 0 24px; width: 24px; height: 24px; border-radius: 6px; opacity: 1 !important; transform: none !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button::after { content: "›" !important; position: static !important; margin-left: auto; background: none !important; width: auto; height: auto; color: #aeaeb2; font-size: 18px; line-height: 1; opacity: 1 !important; transform: none !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button.pf-add::before { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%273%27%20y%3D%274%27%20width%3D%2718%27%20height%3D%2716%27%20rx%3D%273%27/%3E%3Ccircle%20cx%3D%279%27%20cy%3D%2710%27%20r%3D%271.6%27/%3E%3Cpath%20d%3D%27M4%2018l5-5%204%204%203-3%204%204%27/%3E%3C/svg%3E") center / 16px no-repeat, linear-gradient(#3b9bff, #007aff) !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button.pf-pictures::before { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%207a2%202%200%20012-2h4l2%202h8a2%202%200%20012%202v8a2%202%200%2001-2%202H5a2%202%200%2001-2-2z%27/%3E%3C/svg%3E") center / 16px no-repeat, linear-gradient(#6fd0f5, #32ade6) !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button.pf-del::before { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%207h16M9%207V5h6v2M6%207l1%2013h10l1-13M10%2011v5M14%2011v5%27/%3E%3C/svg%3E") center / 16px no-repeat, linear-gradient(#ff6961, #ff3b30) !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button.pf-del { color: #ff3b30 !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button.pf-del::after { content: none !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) .av-card button:disabled { opacity: .4; cursor: default; }
+html[data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g), [data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g) { background: rgba(40,40,42,.92); color: #f5f5f7; border-color: rgba(255,255,255,.16); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12), 0 24px 60px rgba(0,0,0,.6); }
+html[data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g) .av-head, [data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g) .av-head { border-color: rgba(255,255,255,.12); }
+html[data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g) .av-card, [data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g) .av-card { background: rgba(255,255,255,.08); }
+html[data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g) .av-card button:not(:disabled):hover, [data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g) .av-card button:not(:disabled):hover { background-color: rgba(255,255,255,.08) !important; }
+html.lg-off body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Bản gọn + liquid glass */
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) { width: min(264px, calc(100vw - 24px)); padding: 0 12px 12px; border-radius: 26px; border: .5px solid rgba(255,255,255,.75); background: linear-gradient(145deg, rgba(255,255,255,.62), rgba(255,255,255,.28) 55%, rgba(210,225,255,.38)); -webkit-backdrop-filter: blur(22px) saturate(200%); backdrop-filter: blur(22px) saturate(200%); box-shadow: inset 0 1.5px 1px rgba(255,255,255,.95), inset 0 -1.5px 2px rgba(255,255,255,.55), 0 0 0 .5px rgba(0,0,0,.1), 0 20px 48px rgba(20,30,70,.28); }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-head { min-height: 38px; margin: 0 -12px 6px; border: 0; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-head button { top: 13px; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .pf-pic { width: 76px; height: 76px; margin: 0 auto 12px; font-size: 32px; box-shadow: inset 0 1.5px 1px rgba(255,255,255,.7), 0 0 0 3px rgba(255,255,255,.55), 0 8px 18px rgba(20,30,70,.22); }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .pf-pic svg { width: 40px; height: 40px; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; overflow: visible; padding: 0; background: transparent; box-shadow: none; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button { flex-direction: column; justify-content: center !important; gap: 5px; min-width: 0; min-height: 60px; padding: 8px 2px !important; border-radius: 18px !important; font-size: 0 !important; background: rgba(255,255,255,.42) !important; box-shadow: inset 0 1px 1px rgba(255,255,255,.95), inset 0 -1px 1px rgba(255,255,255,.4), 0 3px 10px rgba(30,41,90,.1) !important; transition: background-color .15s; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button:not(:disabled):hover { background: rgba(255,255,255,.75) !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button:not(:disabled):active { background: rgba(255,255,255,.9) !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button::before { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button::after { margin: 0; font-size: 11px; font-weight: 500; color: inherit; line-height: 1.2; white-space: nowrap; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button.pf-add::after { content: "Chọn ảnh" !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button.pf-pictures::after { content: "Thư mục" !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button.pf-del::after { content: "Xóa ảnh" !important; }
+[data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) { background: linear-gradient(145deg, rgba(70,70,78,.72), rgba(30,30,34,.62)); border-color: rgba(255,255,255,.2); box-shadow: inset 0 1px 1px rgba(255,255,255,.22), 0 20px 48px rgba(0,0,0,.55); }
+[data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card { background: transparent; }
+[data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button, [data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button:not(:disabled):hover { background: rgba(255,255,255,.1) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.14) !important; }
+[data-mode="dark"] body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button:not(:disabled):hover { background: rgba(255,255,255,.18) !important; }
+html.lg-off body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i) { background: #f6f6f8; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Chỉ hiện icon */
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card { display: flex; justify-content: center; gap: 14px; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button { width: 48px; height: 48px; min-height: 48px; flex: 0 0 48px; gap: 0; padding: 0 !important; border-radius: 50% !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button.pf-add::after, html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button.pf-pictures::after, html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button.pf-del::after { content: none !important; }
+html body .pf-win.pf-win:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) .av-card button::before { flex: 0 0 32px; width: 32px; height: 32px; }
+</style>
 </body>
 </html>
